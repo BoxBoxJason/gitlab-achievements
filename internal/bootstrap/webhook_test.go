@@ -819,3 +819,33 @@ func TestSyncHooks_ProjectSweepWalksInAscendingIDOrder(t *testing.T) {
 		t.Errorf("expected a keyset walk in ascending id order, matching the backfill's, got %+v", opt)
 	}
 }
+
+func TestSyncHooks_ProjectSweepSkipsArchivedProjects(t *testing.T) {
+	conn := testConn(t)
+	read := &fakeTargetLister{projects: []*gitlab.Project{groupProject(10)}}
+	write := &fakeHookManager{licenseErr: gitlab.ErrNotFound}
+
+	_, err := syncHooks(t.Context(), read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if read.projectsOpt.Archived == nil || *read.projectsOpt.Archived {
+		t.Errorf("expected the project lookup to exclude archived projects, got Archived=%v", read.projectsOpt.Archived)
+	}
+}
+
+func TestSyncHooks_GroupSweepSkipsArchivedGroups(t *testing.T) {
+	conn := testConn(t)
+	read := twoGroupInstance()
+	write := &fakeHookManager{license: &gitlab.License{Plan: "premium"}}
+
+	_, err := syncHooks(t.Context(), read, write, conn, hookCfg(config.HookScopeGroup), testWebhookURL)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if read.groupsOpt.Archived == nil || *read.groupsOpt.Archived {
+		t.Errorf("expected the group lookup to exclude archived groups, got Archived=%v", read.groupsOpt.Archived)
+	}
+}

@@ -260,11 +260,15 @@ func (s *hookSync) run(ctx context.Context, scope db.HookScope) error {
 // whole subtree beneath it: descending into subgroups would register a
 // redundant second hook on everything below them, and deliver every event
 // twice.
+//
+// Archived groups are skipped: archiving a group makes its whole subtree
+// read-only, so a hook there would have no activity to report.
 func (s *hookSync) syncGroups(ctx context.Context) error {
 	opt := &gitlab.ListGroupsOptions{
 		ListOptions:  gitlab.ListOptions{Pagination: keysetPagination, PerPage: hookPageSize},
 		TopLevelOnly: new(true),
 		AllAvailable: new(true),
+		Archived:     new(false),
 	}
 
 	for group, err := range s.read.ListGroups(opt, gitlab.WithContext(ctx)) {
@@ -292,8 +296,9 @@ func (s *hookSync) syncGroups(ctx context.Context) error {
 // backfill walks, which is what keeps the two paths from disagreeing about
 // whose activity counts.
 //
-// Projects in personal namespaces are the one exclusion (see
-// ownedByGroup).
+// Projects in personal namespaces are excluded (see ownedByGroup), and so
+// are archived projects: they are read-only, so GitLab refuses to add a hook
+// to them, and filtering them server-side saves a doomed request per project.
 func (s *hookSync) syncProjects(ctx context.Context) error {
 	opt := &gitlab.ListProjectsOptions{
 		ListOptions: gitlab.ListOptions{
@@ -302,7 +307,8 @@ func (s *hookSync) syncProjects(ctx context.Context) error {
 			OrderBy:    "id",
 			Sort:       "asc",
 		},
-		Simple: new(true),
+		Archived: new(false),
+		Simple:   new(true),
 	}
 
 	for project, err := range s.read.ListProjects(opt, gitlab.WithContext(ctx)) {
