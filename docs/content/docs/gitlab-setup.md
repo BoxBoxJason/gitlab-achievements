@@ -108,7 +108,7 @@ Once deployed:
 curl -sf https://achievements.example.com/readyz && echo ready
 ```
 
-`/readyz` only answers 200 after bootstrap has verified both tokens and created the achievements. Until then the logs name whichever of those is failing, and every permission problem is reported in one pass rather than one restart at a time. The hooks are registered in the background after that, so a slow sweep never holds readiness back; `live ingestion active` in the logs marks the first sweep finished, and a failing one is logged and retried on the hourly sweep. Until one succeeds the server is Ready but ingests nothing, which is what `gitlab_achievements_webhooks_live` and the [`GitLabAchievementsNotIngesting` alert]({{< relref "/docs/metrics#what-to-alert-on" >}}) are for.
+`/readyz` only answers 200 after bootstrap has verified both tokens and created the achievements. Until then the logs name whichever of those is failing, and every permission problem is reported in one pass rather than one restart at a time. The hooks are registered in the background after that, so a slow sweep never holds readiness back; `live ingestion active` in the logs marks the first sweep finished, and a failing one is logged and retried on the hourly sweep. Until one succeeds the server is Ready but only the hooks an earlier run registered deliver to it (none on a first install), which is what `gitlab_achievements_webhooks_live` and the [`GitLabAchievementsNotIngesting` alert]({{< relref "/docs/metrics#what-to-alert-on" >}}) are for.
 
 Then check GitLab's side:
 

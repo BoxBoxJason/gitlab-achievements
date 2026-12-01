@@ -10,9 +10,9 @@ One process, one database, and a GitLab instance it mirrors. Here is what it doe
 
 ### 1. Bootstrap
 
-Every start begins the same way. The app checks that both tokens work and have the access they need, creates or updates the 330 achievement definitions in your achievements group, and registers the webhooks that will feed it, pointed at `WEBHOOK_URL` plus its ingestion path (`PUBLIC_URL` when `WEBHOOK_URL` is unset).
+Every start begins the same way. The app checks that both tokens work and have the access they need, and creates or updates the 330 achievement definitions in your achievements group.
 
-Bootstrap is all-or-nothing. If a token has lost a permission or GitLab rejects a mutation, startup fails rather than serving in a half-working state. Every problem it finds is reported in one pass, so you fix them together instead of one restart at a time. Nothing answers on the HTTP port until bootstrap finishes, which on a Free/CE instance with thousands of projects can take several minutes.
+Bootstrap is all-or-nothing. If a token has lost a permission or GitLab rejects a mutation, startup fails rather than serving in a half-working state. Every problem it finds is reported in one pass, so you fix them together instead of one restart at a time. Nothing answers on the HTTP port until bootstrap finishes, which on a first install, with 330 avatars to upload, takes about a minute. Its cost does not grow with the number of groups or projects on the instance.
 
 Achievements the group already holds are adopted rather than created again. Which GitLab achievement belongs to which catalog entry is recorded in the database and nowhere else, so a database rebuilt from nothing — or restored from a backup older than the achievements it describes — has no idea that 330 of them are already sitting in the group. Bootstrap lists what is there and matches by name, takes over what it finds, and pushes anything that has since drifted from the catalog. Without that, every one of those entries would be created a second time and GitLab would refuse the lot as names already taken.
 
@@ -25,6 +25,8 @@ Activity happened before you installed this. The app walks every group-owned pro
 By default this runs in the background after bootstrap, once, and resumes where it left off if the process restarts. See [Historical backfill]({{< relref "/docs/backfill" >}}).
 
 ### 3. Live events
+
+Once the server is up, a background sweep registers the webhooks that feed it, pointed at `WEBHOOK_URL` plus its ingestion path (`PUBLIC_URL` when `WEBHOOK_URL` is unset): one per group on Premium/Ultimate, one per project on Free/CE. On a large Free/CE instance that sweep can take a long while, so it never holds readiness back. Each hook delivers as soon as it is registered, and `live ingestion active` in the logs marks the sweep finished. A sweep that fails is logged and retried on the next hourly tick. See [Webhooks]({{< relref "/docs/webhooks" >}}).
 
 From then on it reacts to webhook deliveries as they arrive. Each one is authenticated against your webhook secret, acknowledged immediately, and evaluated by background workers, so a slow database never makes GitLab mark the hook as failing.
 

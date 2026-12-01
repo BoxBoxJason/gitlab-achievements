@@ -30,7 +30,7 @@ Every metric is prefixed `gitlab_achievements_`. Label values come from fixed se
 | --- | --- | --- | --- |
 | `build_info` | gauge | `version`, `goversion` | Always 1; which build is running |
 | `ready` | gauge | | 1 once bootstrap has finished and the server is serving |
-| `webhooks_live` | gauge | | 1 once a webhook sweep has succeeded since the process started. A Ready server reading `0` is not ingesting anything yet: its first sweep is still running, or every sweep so far has failed |
+| `webhooks_live` | gauge | | 1 once a webhook sweep has succeeded since the process started. A Ready server reading `0` only receives deliveries from hooks an earlier run registered, none on a first install: its first sweep is still running, or every sweep so far has failed |
 | `http_requests_total` | counter | `route`, `method`, `code` | Requests served. `route` is the matched pattern (`/webhooks/gitlab`, `/api/v1/`, `/oauth/`, `/healthz`, `/readyz`) or `unmatched` |
 | `http_request_duration_seconds` | histogram | `route` | Time to serve a request |
 | `webhook_deliveries_total` | counter | `event_type`, `result` | GitLab deliveries by result: `accepted`, `ignored`, `unparsable`, `unauthorized`, `rejected`. Event types the app does not subscribe to are reported as `other` |
@@ -41,13 +41,13 @@ Every metric is prefixed `gitlab_achievements_`. Label values come from fixed se
 | `engine_events_total` | counter | `outcome` | Activities evaluated, from every source (webhooks, backfill, reconciliation): `counted`, `duplicate`, `untracked`, `excluded` (the actor is [left out]({{< relref "/docs/participation" >}})) |
 | `engine_tiers_awarded_total` | counter | | Achievement tiers newly earned |
 | `awards_deliveries_total` | counter | `result` | Award changes pushed to GitLab: `confirmed`, `adopted`, `superseded`, `failed` |
-| `job_runs_total` | counter | `job`, `result` | Background runs by `success` or `failure`. A run cut short by shutdown is not counted |
-| `job_duration_seconds` | histogram | `job` | How long a run took |
-| `job_last_success_timestamp_seconds` | gauge | `job` | When the job last succeeded, or when it was scheduled if it has not succeeded since the process started, so a job that never succeeds after a restart still goes stale |
+| `job_runs_total` | counter | `task`, `result` | Background runs by `success` or `failure`. A run cut short by shutdown is not counted |
+| `job_duration_seconds` | histogram | `task` | How long a run took |
+| `job_last_success_timestamp_seconds` | gauge | `task` | When the job last succeeded, or when it was scheduled if it has not succeeded since the process started, so a job that never succeeds after a restart still goes stale. For `webhook_reconcile` the scheduled time is also the start of the first sweep, which can legitimately run for hours, so gate staleness on `webhooks_live == 1` as the alert below does |
 | `gitlab_requests_total` | counter | `client`, `method`, `code` | Requests to GitLab by client (`read`, `write`, `verify`). Each retry counts on its own; `code` is `error` when no response came back |
 | `gitlab_request_duration_seconds` | histogram | `client` | Time GitLab took to answer |
 
-The jobs are `webhook_reconcile` and `achievement_reconcile` (hourly), `activity_reconcile` (`RECONCILE_INTERVAL`), `backfill` and `bot_sweep` (once per start), and `session_prune` (hourly, only with `API_AUTH=gitlab`).
+The `task` label names the job: `webhook_reconcile` and `achievement_reconcile` (hourly), `activity_reconcile` (`RECONCILE_INTERVAL`), `backfill` and `bot_sweep` (once per start), and `session_prune` (hourly, only with `API_AUTH=gitlab`).
 
 The standard Go runtime (`go_*`) and process (`process_*`) metrics are exported too.
 
@@ -83,13 +83,22 @@ groups:
       - alert: GitLabAchievementsNotIngesting
         expr: |
           gitlab_achievements_webhooks_live == 0
-            and on(instance) gitlab_achievements_job_runs_total{job="webhook_reconcile",result="failure"} > 0
+            and on(instance) gitlab_achievements_job_runs_total{task="webhook_reconcile",result="failure"} > 0
         labels: { severity: critical }
 
       # The hourly sweeps re-register lost hooks and push awards. Three
-      # missed hours means neither is happening.
+      # missed hours means neither is happening. The webhook sweep only
+      # counts once one has succeeded: until then its last success is when
+      # it was scheduled, and a first sweep of a large Free/CE instance (or
+      # one waiting on another replica's lease) can outlast three hours
+      # while working fine. A first sweep that fails is NotIngesting's job.
       - alert: GitLabAchievementsSweepStale
-        expr: time() - gitlab_achievements_job_last_success_timestamp_seconds{job=~"webhook_reconcile|achievement_reconcile"} > 3 * 3600
+        expr: |
+          time() - gitlab_achievements_job_last_success_timestamp_seconds{task="achievement_reconcile"} > 3 * 3600
+            or (
+              time() - gitlab_achievements_job_last_success_timestamp_seconds{task="webhook_reconcile"} > 3 * 3600
+                and on(instance) gitlab_achievements_webhooks_live == 1
+            )
         labels: { severity: warning }
 
       - alert: GitLabAchievementsAwardsFailing

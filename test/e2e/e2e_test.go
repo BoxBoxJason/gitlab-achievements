@@ -193,8 +193,9 @@ func met(e expectation, got int64) bool {
 	return got >= e.want
 }
 
-// waitForHook waits for bootstrap to have registered the app's hook on the
-// project.
+// waitForHook waits for the server's background webhook sweep to have
+// registered the app's hook on the project. Readiness does not wait for
+// that sweep, so a Ready server may not have reached the project yet.
 func waitForHook(t *testing.T, gl *gitlab.Client, projectID int64, webhookURL string) {
 	t.Helper()
 

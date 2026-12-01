@@ -70,6 +70,13 @@ const (
 	queueSubsystem = "queue"
 	jobSubsystem   = "job"
 	resultLabel    = "result"
+
+	// taskLabel names the background job a job_* series is about. It is not
+	// "job" because Prometheus attaches a job label of its own to every
+	// series it scrapes: a metric label of that name is renamed to
+	// exported_job unless the scrape sets honor_labels, so a query or
+	// alert on it would silently match nothing on a default setup.
+	taskLabel = "task"
 )
 
 // Job results, as reported on jobRuns.
@@ -192,23 +199,23 @@ var (
 		Namespace: namespace,
 		Subsystem: jobSubsystem,
 		Name:      "runs_total",
-		Help:      "Background job runs, by job and result.",
-	}, []string{jobSubsystem, resultLabel})
+		Help:      "Background job runs, by task and result.",
+	}, []string{taskLabel, resultLabel})
 
 	jobDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: namespace,
 		Subsystem: jobSubsystem,
 		Name:      "duration_seconds",
-		Help:      "Time a background job run took, by job.",
+		Help:      "Time a background job run took, by task.",
 		Buckets:   []float64{1, 5, 15, 30, 60, 300, 900, 1800, 3600, 7200, 21600},
-	}, []string{jobSubsystem})
+	}, []string{taskLabel})
 
 	jobLastSuccess = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: namespace,
 		Subsystem: jobSubsystem,
 		Name:      "last_success_timestamp_seconds",
 		Help:      "Unix time the job last finished successfully, or was scheduled if it has not yet. Alert on time() minus this.",
-	}, []string{jobSubsystem})
+	}, []string{taskLabel})
 
 	gitlabRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Namespace: namespace,

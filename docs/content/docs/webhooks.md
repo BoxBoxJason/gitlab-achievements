@@ -4,7 +4,7 @@ description: "How GitLab Achievements registers and maintains its own GitLab web
 weight: 110
 ---
 
-Live activity reaches the app through GitLab webhooks. It registers them itself at startup and keeps them healthy from then on, so there is nothing to click in the GitLab UI.
+Live activity reaches the app through GitLab webhooks. It registers them itself in the background once the server is up and keeps them healthy from then on, so there is nothing to click in the GitLab UI.
 
 ## Which kind, and why
 
@@ -18,7 +18,7 @@ GitLab offers three tiers of hook:
 
 System hooks look like the obvious answer: one hook, every project, every tier. The catch is that they carry a much narrower event set. No merge request approvals, no comments, and no pipeline events at all, which puts most of the achievement catalog out of reach. So the app uses group and project hooks, which both carry the full set.
 
-Which of the two depends on your license, read at bootstrap from `GET /api/v4/license`:
+Which of the two depends on your license, read by every sweep from `GET /api/v4/license`:
 
 - **Premium/Ultimate**: one hook per top-level group. A group hook covers the whole subtree, so projects created inside it later need no registration.
 - **Free/CE, or no license**: one hook per project, across the instance.

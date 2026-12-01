@@ -86,8 +86,8 @@ const (
 	// jobs to stop once they have been told to. What it buys is their
 	// leases being released: a sweep killed holding one leaves the next
 	// process waiting out the lease's TTL before it can start its own.
-	// Together with the two timeouts above it stays inside the chart's
-	// default terminationGracePeriodSeconds.
+	// Together with shutdownTimeout and webhookShutdownTimeout it stays
+	// inside the chart's default terminationGracePeriodSeconds.
 	jobShutdownTimeout = 10 * time.Second
 	// readinessGitLabCheckTTL is how long one /readyz answer about GitLab
 	// stands. /readyz is unauthenticated, so this caps what anybody can
@@ -1057,6 +1057,12 @@ func startWebhookSync(
 		return nil
 	})
 	onError := func(err error) {
+		// scheduler.Every reports a run cut off by shutdown like any
+		// other failure; that is not a sweep failing.
+		if ctx.Err() != nil {
+			return
+		}
+
 		logSweepFailure(err, live)
 	}
 
@@ -1064,7 +1070,7 @@ func startWebhookSync(
 		zap.L().Info("registering event ingestion webhooks in the background")
 
 		err := sweep(ctx)
-		if err != nil && ctx.Err() == nil {
+		if err != nil {
 			onError(err)
 		}
 
@@ -1073,13 +1079,14 @@ func startWebhookSync(
 }
 
 // logSweepFailure logs a failed webhook sweep, louder while no sweep has
-// succeeded since startup: until one has, the server is Ready yet GitLab
-// delivers it nothing, and the log should say so rather than read like a
-// routine hourly hiccup.
+// succeeded since startup: until one has, the server is Ready yet only the
+// hooks an earlier run left in place (none, on a first install) deliver to
+// it, and the log should say so rather than read like a routine hourly
+// hiccup.
 func logSweepFailure(err error, live bool) {
 	if !live {
 		zap.L().Error("webhook reconciliation failed and no sweep has succeeded since startup, "+
-			"so no event is being ingested; it is retried hourly",
+			"so only hooks an earlier run registered (none on a first install) are delivering; it is retried hourly",
 			zap.Duration("retry_in", webhookReconcileInterval),
 			zap.Error(err),
 		)
