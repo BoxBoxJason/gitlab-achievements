@@ -1,11 +1,15 @@
 // Package bootstrap self-configures everything this app needs on the
-// GitLab side on startup: it verifies both tokens actually have the access
-// they claim, then idempotently creates/updates the achievement catalog
-// and registers the webhooks that feed event ingestion.
+// GitLab side: on startup it verifies both tokens actually have the access
+// they claim and idempotently creates/updates the achievement catalog, and
+// ReconcileWebhooks registers the webhooks that feed event ingestion.
 //
-// Bootstrap is strictly required: any failure here (bad permissions, a
-// rejected mutation) is returned to the caller, which is expected to fail
-// the process rather than serve traffic in a half-working state.
+// Run is strictly required: any failure there (bad permissions, a rejected
+// mutation) is returned to the caller, which is expected to fail the
+// process rather than serve traffic in a half-working state. The webhook
+// sweep is deliberately not part of it: it costs one request per group or
+// project on the instance, which on a large Free-tier instance means
+// minutes to hours, and nothing the server answers depends on it having
+// finished. The server runs it in the background instead.
 package bootstrap
 
 import (
@@ -23,20 +27,15 @@ import (
 // Client is everything bootstrap needs from the GitLab read and write
 // clients, satisfied by *gitlabclient.ReadClient and *gitlabclient.WriteClient.
 type Client struct {
-	Read interface {
-		readVerifier
-		hookTargetLister
-	}
+	Read  readVerifier
 	Write interface {
 		writeVerifier
 		achievementWriter
-		hookManager
 	}
 }
 
 // Report summarizes what a bootstrap run did.
 type Report struct {
-	Webhook      WebhookReport
 	Achievements AchievementsReport
 	NamespaceID  int64
 	// ExpTotalsCorrected counts users whose stored EXP total had to be
@@ -46,21 +45,20 @@ type Report struct {
 }
 
 // Run verifies permissions and idempotently reconciles the achievement
-// catalog and the event ingestion webhooks against the configured GitLab
-// instance. webhookURL is the fully-qualified URL GitLab should deliver
-// events to (the app's public URL plus its ingestion path).
+// catalog against the configured GitLab instance. It does not register
+// webhooks: see ReconcileWebhooks, which the server runs in the background
+// once it is already serving.
 //
 // Only one process bootstraps a given database at a time; a second waits
-// its turn on a lease. Both halves of the reconciliation decide what to
-// create on GitLab by looking at this database, so two concurrent passes
-// both read "not created yet" and both try to create it, which is exactly
-// what a deployment running its historical walk as a separate Job hits on
-// a first install. The lease is what keeps the two apart; achievement
-// adoption (see ReconcileAchievements) is the second line of defence, since
-// a pass that finds the achievements already on GitLab now takes them over
-// rather than failing on "Name has already been taken". Webhooks have no
-// such fallback, so the lease is not optional.
-func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config, webhookURL string) (*Report, error) {
+// its turn on a lease. The reconciliation decides what to create on GitLab
+// by looking at this database, so two concurrent passes both read "not
+// created yet" and both try to create it, which is exactly what a
+// deployment running its historical walk as a separate Job hits on a first
+// install. The lease is what keeps the two apart; achievement adoption (see
+// ReconcileAchievements) is the second line of defence, since a pass that
+// finds the achievements already on GitLab takes them over rather than
+// failing on "Name has already been taken".
+func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config) (*Report, error) {
 	ctx, release, err := db.AcquireLease(ctx, conn, db.BootstrapLease, db.LeaseOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to acquire the bootstrap lease: %w", err)
@@ -83,15 +81,9 @@ func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config,
 		return nil, err
 	}
 
-	webhook, err := syncHooks(ctx, clients.Read, clients.Write, conn, cfg, webhookURL)
-	if err != nil {
-		return nil, fmt.Errorf("failed to sync event ingestion webhooks: %w", err)
-	}
-
 	return &Report{
 		NamespaceID:        namespaceID,
 		Achievements:       achievements,
-		Webhook:            webhook,
 		ExpTotalsCorrected: corrected,
 	}, nil
 }

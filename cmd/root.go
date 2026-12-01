@@ -67,7 +67,8 @@ const (
 	idleTimeout = 2 * time.Minute
 	// webhookReconcileInterval sets how often the event ingestion hooks are
 	// re-checked, repaired if they were altered or deleted, and registered
-	// on groups and projects created since the last sweep.
+	// on groups and projects created since the last sweep. The first sweep
+	// runs as soon as the server is up, see startWebhookSync.
 	//
 	// The sweep touches every group (or every project) on the instance, at
 	// roughly one API call per target, so it is paced hourly: running it
@@ -330,8 +331,8 @@ func run(cfg *config.Config) error {
 	metrics.SetBuildInfo(resolveVersion())
 
 	// Started before bootstrap rather than alongside the main server, so a
-	// first start that spends minutes registering hooks is already
-	// observable, reporting itself not ready, instead of silent.
+	// start held up by the database or by GitLab is already observable,
+	// reporting itself not ready, instead of silent.
 	stopMetrics, err := startMetricsServer(cfg)
 	if err != nil {
 		return err
@@ -350,7 +351,7 @@ func run(cfg *config.Config) error {
 
 	webhookURL := cfg.WebhookURL + httpserver.WebhookPath
 
-	// Captured before bootstrap registers any hooks, and used as the
+	// Captured before the webhook sweep registers any hooks, and used as the
 	// ceiling on what the historical walk counts. See backfill.Options.Until
 	// for why the two paths need disjoint windows at all.
 	//
@@ -360,18 +361,14 @@ func run(cfg *config.Config) error {
 	// some hook's registration, which double-counts instead, and a single
 	// ceiling cannot avoid both: a gap is recoverable by the planned
 	// activity reconciliation, whereas an inflated counter is permanent.
-	// The gap's width is the sweep's duration, logged below.
+	// The gap's width is the time until the first sweep finishes, logged
+	// by startWebhookSync.
 	liveFrom := time.Now()
 
-	readClient, writeClient, report, err := bootstrapApp(ctx, cfg, conn, webhookURL)
+	readClient, writeClient, report, err := bootstrapApp(ctx, cfg, conn)
 	if err != nil {
 		return err
 	}
-
-	zap.L().Info("live ingestion active",
-		zap.Duration("uncovered_window", time.Since(liveFrom)),
-		zap.Time("history_walked_until", liveFrom),
-	)
 
 	return serve(ctx, cfg, conn, sqlDB, readClient, writeClient, report, webhookURL, liveFrom)
 }
@@ -449,10 +446,15 @@ func openDatabase(cfg *config.Config) (*gorm.DB, *sql.DB, error) {
 }
 
 // bootstrapApp builds the GitLab clients and runs bootstrap (permission
-// verification, achievement/webhook reconciliation), returning the clients
-// and bootstrap report for reuse by the readiness check and the periodic
+// verification, achievement reconciliation), returning the clients and
+// bootstrap report for reuse by the readiness check and the periodic
 // reconciliation loops.
-func bootstrapApp(ctx context.Context, cfg *config.Config, conn *gorm.DB, webhookURL string) (*gitlabclient.ReadClient, *gitlabclient.WriteClient, *bootstrap.Report, error) {
+//
+// Webhook registration is not part of it: it scales with the size of the
+// instance, so the server runs it in the background once it is already
+// serving (see startWebhookSync), and the backfill subcommand, which never
+// receives a delivery, has no use for it.
+func bootstrapApp(ctx context.Context, cfg *config.Config, conn *gorm.DB) (*gitlabclient.ReadClient, *gitlabclient.WriteClient, *bootstrap.Report, error) {
 	readClient, err := gitlabclient.NewReadClient(cfg.GitLabURL, cfg.GitLabReadToken)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to build gitlab read client: %w", err)
@@ -463,7 +465,7 @@ func bootstrapApp(ctx context.Context, cfg *config.Config, conn *gorm.DB, webhoo
 		return nil, nil, nil, fmt.Errorf("failed to build gitlab write client: %w", err)
 	}
 
-	report, err := bootstrap.Run(ctx, bootstrap.Client{Read: readClient, Write: writeClient}, conn, cfg, webhookURL)
+	report, err := bootstrap.Run(ctx, bootstrap.Client{Read: readClient, Write: writeClient}, conn, cfg)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("bootstrap failed: %w", err)
 	}
@@ -476,11 +478,6 @@ func bootstrapApp(ctx context.Context, cfg *config.Config, conn *gorm.DB, webhoo
 		zap.Int("achievements_recreated", report.Achievements.Recreated),
 		zap.Int("achievements_unchanged", report.Achievements.Unchanged),
 		zap.Int("exp_totals_corrected", report.ExpTotalsCorrected),
-		zap.String("hook_scope", string(report.Webhook.Scope)),
-		zap.Int("hook_targets", report.Webhook.Targets),
-		zap.Int("hooks_created", report.Webhook.Created),
-		zap.Int("hooks_updated", report.Webhook.Updated),
-		zap.Int("hook_targets_skipped", report.Webhook.Skipped),
 	)
 
 	return readClient, writeClient, report, nil
@@ -769,9 +766,9 @@ func newHTTPServer(cfg *config.Config, sqlDB *sql.DB, readClient *gitlabclient.R
 }
 
 // serve starts the HTTP server exposing /healthz, /readyz, and webhook
-// ingestion, along with the background reconciliation loops that keep
-// GitLab-side state healed after bootstrap. It blocks until SIGINT/SIGTERM
-// is received, then shuts down gracefully.
+// ingestion, along with the background jobs that register the webhooks and
+// keep GitLab-side state healed after bootstrap. It blocks until
+// SIGINT/SIGTERM is received, then shuts down gracefully.
 func serve(
 	ctx context.Context,
 	cfg *config.Config,
@@ -796,10 +793,6 @@ func serve(
 		return err
 	}
 
-	startReconciliationLoops(ctx, cfg, conn, readClient, writeClient, report.NamespaceID, webhookURL)
-	startBackfill(ctx, cfg, conn, writeClient, liveFrom)
-	startReconcileLoop(ctx, cfg, conn, writeClient)
-
 	serveErr := make(chan error, 1)
 
 	go func() {
@@ -814,6 +807,11 @@ func serve(
 
 		serveErr <- nil
 	}()
+
+	startWebhookSync(ctx, cfg, conn, readClient, writeClient, webhookURL, liveFrom)
+	startAchievementReconciliation(ctx, cfg, conn, writeClient, report.NamespaceID)
+	startBackfill(ctx, cfg, conn, writeClient, liveFrom)
+	startReconcileLoop(ctx, cfg, conn, writeClient)
 
 	select {
 	case err := <-serveErr:
@@ -932,22 +930,30 @@ func startSessionPruning(ctx context.Context, cfg *config.Config, readAPI *api.A
 	})
 }
 
-// startReconciliationLoops launches the background jobs that keep GitLab-side
-// state healed after bootstrap's one-time check: a hook deleted or altered
-// on GitLab's side, a group or project created since the last sweep, an
-// achievement deleted, or an award GitLab didn't confirm is repaired on its
-// own cadence instead of only at the next process restart. Both loops stop
-// when ctx is cancelled.
-func startReconciliationLoops(
+// startWebhookSync launches the background job that registers the event
+// ingestion hooks and keeps them healed: one sweep straight away, then one
+// every webhookReconcileInterval. Each sweep re-checks every hook, repairing
+// one that was altered or deleted on GitLab's side, and registers one on
+// every group or project created since the last. It stops when ctx is
+// cancelled.
+//
+// The first sweep runs here rather than in bootstrap because it touches
+// every group or project on the instance, which on a large Free-tier one
+// takes long enough that holding the server back for it would fail its
+// probes and keep the API down for no reason: nothing the server answers
+// depends on the sweep having finished, and the hooks it has registered
+// so far already deliver to a server that is listening. A failed first
+// sweep is logged rather than fatal, and the next tick retries it.
+func startWebhookSync(
 	ctx context.Context,
 	cfg *config.Config,
 	conn *gorm.DB,
 	readClient *gitlabclient.ReadClient,
 	writeClient *gitlabclient.WriteClient,
-	namespaceID int64,
 	webhookURL string,
+	liveFrom time.Time,
 ) {
-	go scheduler.Every(ctx, webhookReconcileInterval, metrics.Job("webhook_reconcile", func(ctx context.Context) error {
+	sweep := metrics.Job("webhook_reconcile", func(ctx context.Context) error {
 		hooks, err := bootstrap.ReconcileWebhooks(ctx, readClient, writeClient, conn, cfg, webhookURL)
 		if err != nil {
 			return fmt.Errorf("webhook reconciliation failed: %w", err)
@@ -957,14 +963,47 @@ func startReconciliationLoops(
 			zap.String("hook_scope", string(hooks.Scope)),
 			zap.Int("hook_targets", hooks.Targets),
 			zap.Int("hooks_created", hooks.Created),
+			zap.Int("hooks_updated", hooks.Updated),
 			zap.Int("hook_targets_skipped", hooks.Skipped),
 		)
 
 		return nil
-	}), func(err error) {
-		zap.L().Error("webhook reconciliation failed", zap.Error(err))
 	})
+	onError := func(err error) {
+		zap.L().Error("webhook reconciliation failed", zap.Error(err))
+	}
 
+	go func() {
+		zap.L().Info("registering event ingestion webhooks in the background")
+
+		err := sweep(ctx)
+
+		switch {
+		case err == nil:
+			zap.L().Info("live ingestion active",
+				zap.Duration("uncovered_window", time.Since(liveFrom)),
+				zap.Time("history_walked_until", liveFrom),
+			)
+		case ctx.Err() == nil:
+			onError(err)
+		}
+
+		scheduler.Every(ctx, webhookReconcileInterval, sweep, onError)
+	}()
+}
+
+// startAchievementReconciliation launches the background job that keeps
+// achievement definitions and awards healed after bootstrap's one-time
+// check: an achievement deleted, or an award GitLab didn't confirm, is
+// repaired on its own cadence instead of only at the next process restart.
+// It stops when ctx is cancelled.
+func startAchievementReconciliation(
+	ctx context.Context,
+	cfg *config.Config,
+	conn *gorm.DB,
+	writeClient *gitlabclient.WriteClient,
+	namespaceID int64,
+) {
 	go scheduler.Every(ctx, achievementReconcileInterval, metrics.Job("achievement_reconcile", func(ctx context.Context) error {
 		hourly, err := bootstrap.RunHourlyReconciliation(ctx, writeClient, conn, namespaceID, cfg.AchievementsNamespace)
 		if err != nil {

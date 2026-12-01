@@ -170,9 +170,9 @@ func startReconcileLoop(ctx context.Context, cfg *config.Config, conn *gorm.DB, 
 
 // startupDelay is how long the first pass waits after the process starts.
 //
-// Not zero, because a restart is the moment the app is busiest: bootstrap
-// has just swept the instance's hooks, and the historical backfill may
-// still be walking. A few minutes is enough for those to be past their
+// Not zero, because a restart is the moment the app is busiest: the
+// webhook sweep is re-checking the instance's hooks, and the historical
+// backfill may still be walking. A few minutes is enough for those to be past their
 // opening burst without being long enough for a rollout to cut the pass off
 // before it happens.
 //

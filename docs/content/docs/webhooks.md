@@ -31,7 +31,7 @@ Either way the write token needs instance Admin, both to enumerate every group a
 
 **Projects in personal namespaces earn nothing.** A group hook cannot reach `someuser/project`, because a personal namespace is not a group. Rather than let someone's progress depend on which license their instance holds, the project-hook path skips them too, and so does the historical backfill. Only group-owned projects count, on every tier.
 
-**New projects are picked up within the hour.** `project_create` is only delivered to system hooks, so nothing tells the app a project appeared. One created after bootstrap gets its hook on the next hourly sweep. On Premium/Ultimate this only affects newly created top-level groups, since group hooks already cover new projects underneath them.
+**New projects are picked up within the hour.** `project_create` is only delivered to system hooks, so nothing tells the app a project appeared. One created after the last sweep gets its hook on the next one. On Premium/Ultimate this only affects newly created top-level groups, since group hooks already cover new projects underneath them.
 
 ## The hourly sweep
 

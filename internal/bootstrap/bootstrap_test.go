@@ -16,8 +16,9 @@ type fakeWriteAll struct {
 	fakeHookManager
 }
 
-// fakeReadAll is everything bootstrap reads: the permission checks plus the
-// group and project enumeration the hook sweep walks.
+// fakeReadAll is what bootstrap reads, plus the group and project
+// enumeration the hook sweep walks, so a test can tell Run left the sweep
+// alone rather than merely lacked the means to run it.
 type fakeReadAll struct {
 	fakeReadVerifier
 	fakeTargetLister
@@ -44,14 +45,16 @@ func testCfg() *config.Config {
 func TestRun_Success(t *testing.T) {
 	conn := testConn(t)
 
-	clients := Client{
-		Read: validReadAll(),
-		Write: &fakeWriteAll{
-			fakeWriteVerifier: *validWriteVerifier(),
-		},
+	writeAll := &fakeWriteAll{
+		fakeWriteVerifier: *validWriteVerifier(),
 	}
 
-	report, err := Run(t.Context(), clients, conn, testCfg(), testWebhookURL)
+	clients := Client{
+		Read:  validReadAll(),
+		Write: writeAll,
+	}
+
+	report, err := Run(t.Context(), clients, conn, testCfg())
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -64,8 +67,11 @@ func TestRun_Success(t *testing.T) {
 		t.Errorf("expected at least one achievement to be created, got %+v", report.Achievements)
 	}
 
-	if report.Webhook.Created == 0 {
-		t.Errorf("expected at least one webhook to be created, got %+v", report.Webhook)
+	// The sweep is the server's background job (see ReconcileWebhooks):
+	// on a large instance it takes long enough that running it here would
+	// hold startup back for it.
+	if writeAll.addCalls != 0 {
+		t.Errorf("expected bootstrap to leave webhook registration to the background sweep, got %d calls", writeAll.addCalls)
 	}
 }
 
@@ -82,13 +88,9 @@ func TestRun_StopsAtPermissionFailure(t *testing.T) {
 		Write: writeAll,
 	}
 
-	_, err := Run(t.Context(), clients, conn, testCfg(), testWebhookURL)
+	_, err := Run(t.Context(), clients, conn, testCfg())
 	if err == nil {
 		t.Fatal("expected an error, got nil")
-	}
-
-	if writeAll.addCalls != 0 {
-		t.Errorf("expected no webhook registration attempt after a permission failure, got %d calls", writeAll.addCalls)
 	}
 
 	var count int64
@@ -112,12 +114,8 @@ func TestRun_StopsAtAchievementFailure(t *testing.T) {
 		Write: writeAll,
 	}
 
-	_, err := Run(t.Context(), clients, conn, testCfg(), testWebhookURL)
+	_, err := Run(t.Context(), clients, conn, testCfg())
 	if err == nil {
 		t.Fatal("expected an error, got nil")
-	}
-
-	if writeAll.addCalls != 0 {
-		t.Errorf("expected no webhook registration attempt after an achievement sync failure, got %d calls", writeAll.addCalls)
 	}
 }

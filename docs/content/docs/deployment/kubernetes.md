@@ -114,16 +114,16 @@ This is not a high-availability workload. Nothing is lost while it restarts: del
 
 ## Startup, probes and timing
 
-Bootstrap runs before the server listens. It verifies both tokens, creates 330 achievements, and registers a webhook on every group (or, on Free/CE, every project on the instance, paced at `config.hookRate` per second). Nothing answers until that finishes.
-
-The startup probe is what grants it that time, 10 minutes by default. On a Free instance with thousands of projects, raise it:
+Bootstrap runs before the server listens. It verifies both tokens and creates 330 achievements. Nothing answers until that finishes, and the startup probe grants it 10 minutes by default, which a first install's avatar uploads fit in comfortably. If a start ever needs longer, raise it:
 
 ```yaml
 startupProbe:
   failureThreshold: 180   # 30 minutes at the default 10s period
 ```
 
-Liveness and readiness only start once it passes, so they need no adjusting. Readiness checks that the database and GitLab are reachable *right now*, which means a pod goes unready during a GitLab outage and the Service stops routing to it. That is intended, but worth knowing before you alert on it.
+Webhook registration is not part of bootstrap. Once the server is up, a background sweep registers a hook on every group (or, on Free/CE, every project on the instance, paced at `config.hookRate` per second), so the instance's size never holds the pod back from ready. The logs say `live ingestion active` when the first sweep finishes.
+
+Liveness and readiness only start once the startup probe passes, so they need no adjusting. Readiness checks that the database and GitLab are reachable *right now*, which means a pod goes unready during a GitLab outage and the Service stops routing to it. That is intended, but worth knowing before you alert on it.
 
 ## Ingress and reachability
 
@@ -159,7 +159,7 @@ The chart refuses to render if you enable the Job while the Deployment is still 
 
 The Job runs the same bootstrap the server does and then walks, resuming near where a killed pod stopped. It is a plain Job, not a Helm hook, so `helm install` does not wait on it. Re-running it means deleting it and upgrading again, with `backfillJob.force: true` if the previous walk completed.
 
-On a first install both the Job and the Deployment start at once and both want to bootstrap. They do not race: bootstrap takes a lease in the database and whichever loses waits for the other to finish, then finds the achievements and hooks already there and adopts them. Expect the Job to sit idle for as long as the first bootstrap takes before its walk begins.
+On a first install both the Job and the Deployment start at once and both want to bootstrap. They do not race: bootstrap takes a lease in the database and whichever loses waits for the other to finish, then finds the achievements already there and adopts them. Expect the Job to sit idle for as long as the first bootstrap takes before its walk begins. The Job registers no webhooks: that is the Deployment's background sweep, which takes a lease of its own so it never holds the Job up.
 
 ## The reconciliation sync
 

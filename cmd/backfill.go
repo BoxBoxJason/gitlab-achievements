@@ -17,7 +17,6 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/config"
 	"github.com/boxboxjason/gitlab-achievements/internal/engine"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
-	"github.com/boxboxjason/gitlab-achievements/internal/httpserver"
 	"github.com/boxboxjason/gitlab-achievements/internal/logging"
 	"github.com/boxboxjason/gitlab-achievements/internal/metrics"
 )
@@ -82,7 +81,7 @@ func runBackfill(cfg *config.Config) error {
 
 	defer sqlDB.Close() //nolint:errcheck // ignore close errors on exit
 
-	_, writeClient, _, err := bootstrapApp(ctx, cfg, conn, cfg.WebhookURL+httpserver.WebhookPath)
+	_, writeClient, _, err := bootstrapApp(ctx, cfg, conn)
 	if err != nil {
 		return err
 	}

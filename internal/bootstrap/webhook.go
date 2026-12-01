@@ -101,16 +101,29 @@ type WebhookReport struct {
 	Skipped int
 }
 
-// ReconcileWebhooks re-applies the same idempotent sweep syncHooks performs
-// at bootstrap. It is safe to call repeatedly, e.g. from a periodic job, to
-// heal hooks that were altered or deleted after bootstrap ran and to
-// register hooks on groups and projects created since.
+// ReconcileWebhooks registers the event ingestion webhooks (see syncHooks)
+// and heals any that were altered or deleted since the last pass. It is
+// safe to call repeatedly: the server runs it once in the background on
+// startup, then on a recurring cadence. webhookURL is the fully-qualified
+// URL GitLab should deliver events to (the app's public URL plus its
+// ingestion path).
+//
+// It is not part of Run because its cost scales with the instance: one
+// request per group or project, paced by --hook-rate, which on a large
+// Free-tier instance is minutes to hours. Nothing the server answers
+// depends on it having finished, so holding readiness back for it would
+// only delay the API and turn away the deliveries of the hooks already
+// registered.
 //
 // Discovering new targets is the reason this sweep costs a full enumeration
 // every time rather than only touching what it already knows about: GitLab
 // delivers project_create and group_create only to system hooks, whose
 // event set is too narrow to build on (see the README's webhook strategy),
-// so a target created after bootstrap is only picked up here.
+// so a target created since the last pass is only picked up here.
+//
+// Only one process sweeps a given database at a time; a second waits its
+// turn on db.WebhooksLease, then finds the hooks already stored and only
+// re-checks them.
 func ReconcileWebhooks(
 	ctx context.Context,
 	read hookTargetLister,
@@ -119,6 +132,13 @@ func ReconcileWebhooks(
 	cfg *config.Config,
 	webhookURL string,
 ) (WebhookReport, error) {
+	ctx, release, err := db.AcquireLease(ctx, conn, db.WebhooksLease, db.LeaseOptions{})
+	if err != nil {
+		return WebhookReport{}, fmt.Errorf("failed to acquire the webhooks lease: %w", err)
+	}
+
+	defer release()
+
 	return syncHooks(ctx, read, write, conn, cfg, webhookURL)
 }
 

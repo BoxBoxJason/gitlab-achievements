@@ -1,10 +1,12 @@
 package bootstrap
 
 import (
+	"context"
 	"errors"
 	"iter"
 	"net/http"
 	"testing"
+	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
@@ -693,6 +695,34 @@ func TestSyncHooks_RegistersHooksOnTargetsCreatedSinceTheLastSweep(t *testing.T)
 
 	if report.Created != 1 || report.Targets != 2 {
 		t.Errorf("expected the new group to be hooked by the next sweep, got %+v", report)
+	}
+}
+
+// The server's startup sweep now runs alongside whatever other process
+// shares the database, so two of them must never sweep at once: each would
+// read "no hook stored" for the same target and register it twice.
+func TestReconcileWebhooks_WaitsForTheWebhooksLease(t *testing.T) {
+	conn := testConn(t)
+	read := &fakeTargetLister{groups: []*gitlab.Group{{ID: 1}}}
+	write := &fakeHookManager{license: &gitlab.License{Plan: "premium"}}
+
+	_, release, err := appdb.AcquireLease(t.Context(), conn, appdb.WebhooksLease, appdb.LeaseOptions{})
+	if err != nil {
+		t.Fatalf("failed to take the lease: %v", err)
+	}
+
+	defer release()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+
+	_, err = ReconcileWebhooks(ctx, read, write, conn, hookCfg(config.HookScopeAuto), testWebhookURL)
+	if err == nil {
+		t.Fatal("expected the sweep to wait on the held lease until its context ran out")
+	}
+
+	if write.addCalls != 0 {
+		t.Errorf("expected no hook registered while another process holds the lease, got %d", write.addCalls)
 	}
 }
 

@@ -31,9 +31,9 @@ Five criteria have no Events API equivalent at all (deployments, jobs, emoji, di
 
 ## The gap, and how it closes
 
-The walk stops at the moment the process started, just before hooks were registered, so it does not spend requests re-reading a window live ingestion already covers. That ceiling is about request budget, not correctness: both paths derive the [same deduplication key]({{< relref "/docs/reconciliation#deduplication" >}}) for the same activity, so anything either has counted is discarded whichever one sees it again.
+The walk stops at the moment the process started, before any hook was registered, so it does not spend requests re-reading a window live ingestion already covers. That ceiling is about request budget, not correctness: both paths derive the [same deduplication key]({{< relref "/docs/reconciliation#deduplication" >}}) for the same activity, so anything either has counted is discarded whichever one sees it again.
 
-There is a real gap, though, and it is the registration sweep's duration. Hooks start delivering as the sweep reaches them, not all at once when the process starts, so activity between startup and a given hook's registration is seen by neither path at the time. The [daily reconciliation]({{< relref "/docs/reconciliation" >}}) closes it on its first pass. Bootstrap logs the window's width as `uncovered_window`: seconds on a paid instance, however long a full project sweep takes on a Free one.
+There is a real gap, though, and it is the time until the first registration sweep finishes. Hooks start delivering as the sweep reaches them, not all at once when the process starts, so activity between startup and a given hook's registration is seen by neither path at the time. The [daily reconciliation]({{< relref "/docs/reconciliation" >}}) closes it on its first pass. The server logs the window's width as `uncovered_window` when that first sweep finishes (`live ingestion active`): seconds on a paid instance, however long a full project sweep takes on a Free one.
 
 ## Running it
 

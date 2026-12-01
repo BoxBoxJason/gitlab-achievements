@@ -327,8 +327,8 @@ func AwardDeliveries(confirmed, adopted, superseded, failed int) {
 //
 // The last-success gauge is seeded with the time the job is wrapped, which
 // is when it is scheduled. Without that, a job whose first in-process run is
-// a full interval away (the hourly sweeps, whose initial pass bootstrap
-// makes) has no series at all until it first succeeds, so a staleness alert
+// a full interval away (the hourly achievement sweep, whose initial pass
+// bootstrap makes) has no series at all until it first succeeds, so a staleness alert
 // on it could never fire for a process that restarted into a failing state.
 //
 // A run that fails because ctx was cancelled is the process shutting down,

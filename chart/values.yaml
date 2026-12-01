@@ -215,11 +215,13 @@ resources:
     # -- Memory limit.
     memory: 512Mi
 
-# Bootstrap runs before the HTTP server listens, and on a Free-tier instance it
-# registers a webhook on every project, so the first probe can succeed many
-# minutes after start. The startup probe grants that time: liveness and
-# readiness begin once it passes, so raise its failureThreshold rather than the
-# others' on a large instance. 60 x 10s = 10 minutes by default.
+# Bootstrap (database migrations, permission checks, achievement sync) runs
+# before the HTTP server listens. Webhook registration does not: it runs in the
+# background once the server is up, so the instance's size does not delay the
+# first probe. A first install still uploads every achievement's avatar, which
+# the startup probe grants time for: liveness and readiness begin once it
+# passes, so raise its failureThreshold rather than the others' if a start ever
+# needs longer. 60 x 10s = 10 minutes by default.
 startupProbe:
   # -- Enable the startup probe.
   enabled: true
