@@ -173,7 +173,7 @@ If you want a pass to be a Job you can see, retry and alert on, or pinned to a q
 args: ["reconcile"]
 ```
 
-It does not bootstrap, so it registers no webhooks and creates no achievements. It does need the database to have been bootstrapped once, and fails loudly if it has not been.
+It does not bootstrap, so it creates no achievements, and like every subcommand it registers no webhooks. It does need the database to have been bootstrapped once, and fails loudly if it has not been.
 
 ## Upgrades
 

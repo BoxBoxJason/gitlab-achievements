@@ -56,8 +56,9 @@ func buildReconcileCmd(cfg *config.Config) *cobra.Command {
 			"Activity that was already counted is discarded rather than counted again: both paths derive the same " +
 			"dedup key for the same activity, so a pass over a window the webhooks covered correctly is a no-op.\n\n" +
 			"Unlike the server and the `backfill` subcommand this does not bootstrap: it reads GitLab and writes " +
-			"awards, but registers no webhooks and creates no achievements, so running it on a schedule costs one " +
-			"sweep of recently active projects rather than a sweep of the whole instance.\n\n" +
+			"awards, but creates no achievements. Like every subcommand it registers no webhooks either, since only " +
+			"the server's background sweep does, so running it on a schedule costs one sweep of recently active " +
+			"projects and nothing more.\n\n" +
 			"The window widens on its own to cover everything since the last successful pass, so a run that was " +
 			"missed or that failed is made up by the next one rather than leaving a hole.",
 		Args: cobra.NoArgs,

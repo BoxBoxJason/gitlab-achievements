@@ -1044,6 +1044,16 @@ func startWebhookSync(
 			zap.Int("hook_targets_skipped", hooks.Skipped),
 		)
 
+		// A target the write token cannot manage hooks on is skipped
+		// rather than failing the sweep, and group hooks asked for where
+		// the license has none 404 on every group the same way. A sweep
+		// that skipped every target it found therefore registered nothing,
+		// and must not read as live ingestion.
+		if hooks.Targets == 0 && hooks.Skipped > 0 {
+			return fmt.Errorf("webhook reconciliation registered no hook: all %d %s targets were skipped, "+
+				"check --hook-scope and the write token's access", hooks.Skipped, hooks.Scope)
+		}
+
 		if !live {
 			live = true
 

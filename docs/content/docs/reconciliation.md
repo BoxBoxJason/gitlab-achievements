@@ -49,7 +49,7 @@ gitlab-achievements reconcile
 
 Reach for that when you want a pass to be a unit you can start, watch and alert on, or pinned to a quiet wall-clock hour rather than to whenever the process last restarted.
 
-Unlike the server and `backfill`, this subcommand does not bootstrap. It registers no webhooks and creates no achievements, so a scheduled pass costs one sweep of recently active projects rather than a sweep of the whole instance. It does need the database to have been bootstrapped once, by the server or by `backfill`, and refuses to run otherwise.
+Unlike the server and `backfill`, this subcommand does not bootstrap, so it creates no achievements. Like every subcommand it registers no webhooks either, since only the server's background sweep does, so a scheduled pass costs one sweep of recently active projects and nothing more. It does need the database to have been bootstrapped once, by the server or by `backfill`, and refuses to run otherwise.
 
 ## Watching it
 
