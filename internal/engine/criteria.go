@@ -5,14 +5,8 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/catalog"
 )
 
-// kindCriteria maps each normalized activity kind onto the cumulative
-// catalog criteria it advances. A kind may advance several (a successful
-// pipeline advances both "pipelines run" and "pipelines succeeded"), and a
-// kind with no entry here is ignored entirely.
-//
-// The day-derived criteria (see dayCriteria) are deliberately absent: they
-// aren't advanced by a kind but by the fact that any activity happened on a
-// given day, so they are recomputed rather than looked up here.
+// kindCriteria maps each activity kind onto the cumulative criteria it
+// advances. Kinds without an entry are ignored.
 //
 //nolint:gochecknoglobals // a package-level lookup table, read-only after init
 var kindCriteria = map[activity.Kind][]string{
@@ -43,25 +37,20 @@ var kindCriteria = map[activity.Kind][]string{
 	activity.KindWikiPageCreated:        {catalog.CriteriaWikiPagesCreated},
 }
 
-// criteriaFor returns the criteria keys kind advances, or nil if this
-// engine tracks nothing for it.
+// criteriaFor returns the criteria keys kind advances, or nil.
 func criteriaFor(kind activity.Kind) []string {
 	return kindCriteria[kind]
 }
 
-// absentKinds are the kinds whose actor was not there when they happened,
-// and which so leave the day-derived criteria alone. A merge request landing
-// is credited to its author, but somebody else merged it, possibly at 3am
-// on a day the author never logged in: counting that would hand out active
-// days, streaks and night-owl days for other people's work.
+// absentKinds are the kinds whose actor was not active when they happened.
+// They do not feed the day-derived criteria.
 //
 //nolint:gochecknoglobals // a package-level lookup table, read-only after init
 var absentKinds = map[activity.Kind]bool{
 	activity.KindMergeRequestLanded: true,
 }
 
-// presentFor reports whether kind means its actor was active when it
-// happened.
+// presentFor reports whether kind's actor was active when it happened.
 func presentFor(kind activity.Kind) bool {
 	return !absentKinds[kind]
 }

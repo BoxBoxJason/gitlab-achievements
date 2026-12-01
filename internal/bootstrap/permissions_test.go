@@ -14,12 +14,8 @@ type fakeReadVerifier struct {
 	getGroupErr    error
 }
 
-func (f *fakeReadVerifier) CurrentUser(...gitlab.RequestOptionFunc) (*gitlab.User, error) {
-	if f.currentUserErr != nil {
-		return nil, f.currentUserErr
-	}
-
-	return &gitlab.User{ID: 1, Username: "reader"}, nil
+func (f *fakeReadVerifier) Authenticate(...gitlab.RequestOptionFunc) error {
+	return f.currentUserErr
 }
 
 func (f *fakeReadVerifier) GetGroup(any, *gitlab.GetGroupOptions, ...gitlab.RequestOptionFunc) (*gitlab.Group, error) {
@@ -65,6 +61,8 @@ func validWriteVerifier() *fakeWriteVerifier {
 }
 
 func TestVerifyPermissions_Valid(t *testing.T) {
+	t.Parallel()
+
 	namespaceID, err := verifyPermissions(t.Context(), validReadVerifier(), validWriteVerifier(), "achievements")
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
@@ -76,6 +74,8 @@ func TestVerifyPermissions_Valid(t *testing.T) {
 }
 
 func TestVerifyPermissions_ReadTokenInvalid(t *testing.T) {
+	t.Parallel()
+
 	read := validReadVerifier()
 	read.currentUserErr = errors.New("401 unauthorized")
 
@@ -86,6 +86,8 @@ func TestVerifyPermissions_ReadTokenInvalid(t *testing.T) {
 }
 
 func TestVerifyPermissions_ReadTokenCannotReadNamespace(t *testing.T) {
+	t.Parallel()
+
 	read := validReadVerifier()
 	read.getGroupErr = errors.New("404 not found")
 
@@ -96,6 +98,8 @@ func TestVerifyPermissions_ReadTokenCannotReadNamespace(t *testing.T) {
 }
 
 func TestVerifyPermissions_WriteTokenInvalid(t *testing.T) {
+	t.Parallel()
+
 	write := validWriteVerifier()
 	write.currentUserErr = errors.New("401 unauthorized")
 
@@ -106,6 +110,8 @@ func TestVerifyPermissions_WriteTokenInvalid(t *testing.T) {
 }
 
 func TestVerifyPermissions_WriteTokenNotAdmin(t *testing.T) {
+	t.Parallel()
+
 	write := validWriteVerifier()
 	write.user = &gitlab.User{ID: 7, Username: "bot", IsAdmin: false}
 
@@ -116,6 +122,8 @@ func TestVerifyPermissions_WriteTokenNotAdmin(t *testing.T) {
 }
 
 func TestVerifyPermissions_WriteTokenInsufficientNamespaceRole(t *testing.T) {
+	t.Parallel()
+
 	write := validWriteVerifier()
 	write.member = &gitlab.GroupMember{AccessLevel: gitlab.DeveloperPermissions}
 
@@ -126,6 +134,8 @@ func TestVerifyPermissions_WriteTokenInsufficientNamespaceRole(t *testing.T) {
 }
 
 func TestVerifyPermissions_AggregatesAllErrors(t *testing.T) {
+	t.Parallel()
+
 	read := validReadVerifier()
 	read.currentUserErr = errors.New("read broken")
 

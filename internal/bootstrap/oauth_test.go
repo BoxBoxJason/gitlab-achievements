@@ -17,11 +17,11 @@ const testRedirectURI = "https://achievements.example.com/oauth/callback"
 // fakeApplications is a stand-in instance holding a set of OAuth
 // applications.
 type fakeApplications struct {
-	existing  []*gitlabclient.OAuthApplication
 	listErr   error
 	createErr error
-	created   int
 	nextID    string
+	existing  []*gitlabclient.OAuthApplication
+	created   int
 }
 
 func (f *fakeApplications) ListOAuthApplications(...gitlab.RequestOptionFunc) iter.Seq2[*gitlabclient.OAuthApplication, error] {
@@ -71,7 +71,7 @@ func oauthTestConn(t *testing.T) *gorm.DB {
 		t.Fatalf("failed to open in-memory test database: %v", err)
 	}
 
-	if err := appdb.Migrate(conn); err != nil {
+	if err = appdb.Migrate(conn); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
 	}
 
@@ -79,6 +79,8 @@ func oauthTestConn(t *testing.T) *gorm.DB {
 }
 
 func TestEnsureOAuthApplication_RegistersOneOnFirstRun(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{}
 
@@ -99,6 +101,8 @@ func TestEnsureOAuthApplication_RegistersOneOnFirstRun(t *testing.T) {
 // GitLab returns a client secret once and never again, so the application
 // this app registers for itself has to be one that doesn't have one.
 func TestEnsureOAuthApplication_RegistersAPublicClient(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{}
 
@@ -115,6 +119,8 @@ func TestEnsureOAuthApplication_RegistersAPublicClient(t *testing.T) {
 // the existing application rather than littering the instance with one per
 // boot.
 func TestEnsureOAuthApplication_AdoptsTheRememberedApplicationOnRestart(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{}
 
@@ -140,6 +146,8 @@ func TestEnsureOAuthApplication_AdoptsTheRememberedApplicationOnRestart(t *testi
 // A state row lost (restored database, wiped volume) while the application
 // survives on GitLab must not produce a duplicate.
 func TestEnsureOAuthApplication_AdoptsByRedirectURIWhenTheStateRowIsGone(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{
 		existing: []*gitlabclient.OAuthApplication{
@@ -175,6 +183,8 @@ func TestEnsureOAuthApplication_AdoptsByRedirectURIWhenTheStateRowIsGone(t *test
 // An application registered against somebody else's callback URL is not
 // this app's, however similar it looks.
 func TestEnsureOAuthApplication_IgnoresApplicationsForOtherRedirectURIs(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{
 		existing: []*gitlabclient.OAuthApplication{
@@ -199,6 +209,8 @@ func TestEnsureOAuthApplication_IgnoresApplicationsForOtherRedirectURIs(t *testi
 // A remembered application deleted out of band should be replaced, not
 // fail every login from then on.
 func TestEnsureOAuthApplication_RegistersAgainWhenTheRememberedOneIsGone(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{}
 
@@ -230,6 +242,8 @@ func TestEnsureOAuthApplication_RegistersAgainWhenTheRememberedOneIsGone(t *test
 }
 
 func TestEnsureOAuthApplication_PropagatesAListFailure(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{listErr: errors.New("403 forbidden")}
 
@@ -239,6 +253,8 @@ func TestEnsureOAuthApplication_PropagatesAListFailure(t *testing.T) {
 }
 
 func TestEnsureOAuthApplication_PropagatesACreateFailure(t *testing.T) {
+	t.Parallel()
+
 	conn := oauthTestConn(t)
 	instance := &fakeApplications{createErr: errors.New("403 forbidden")}
 

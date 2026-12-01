@@ -6,6 +6,8 @@ import (
 )
 
 func TestSQLiteDSN_AddsDefaults(t *testing.T) {
+	t.Parallel()
+
 	got := sqliteDSN("/var/lib/gitlab-achievements/data.db")
 
 	want := "/var/lib/gitlab-achievements/data.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_txlock=immediate"
@@ -15,6 +17,8 @@ func TestSQLiteDSN_AddsDefaults(t *testing.T) {
 }
 
 func TestSQLiteDSN_KeepsOperatorSettings(t *testing.T) {
+	t.Parallel()
+
 	got := sqliteDSN("/data/x.db?_pragma=busy_timeout(500)&_pragma=JOURNAL_MODE=DELETE&_txlock=deferred&cache=shared")
 
 	if strings.Count(got, "busy_timeout") != 1 || !strings.Contains(got, "busy_timeout(500)") {
@@ -35,6 +39,8 @@ func TestSQLiteDSN_KeepsOperatorSettings(t *testing.T) {
 }
 
 func TestSQLiteDSN_InMemory(t *testing.T) {
+	t.Parallel()
+
 	got := sqliteDSN(":memory:")
 
 	if !strings.HasPrefix(got, ":memory:?") {
@@ -43,6 +49,8 @@ func TestSQLiteDSN_InMemory(t *testing.T) {
 }
 
 func TestSQLiteDSN_SchemaQualifiedPragma(t *testing.T) {
+	t.Parallel()
+
 	got := sqliteDSN("/data/x.db?_pragma=main.journal_mode=DELETE")
 
 	if strings.Contains(got, "journal_mode(WAL)") {

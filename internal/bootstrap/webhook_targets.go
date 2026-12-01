@@ -18,11 +18,7 @@ type hookRef struct {
 	id  int64
 }
 
-// hookTarget abstracts the object a webhook is registered on, so the
-// register/adopt/heal logic is written once rather than once per scope.
-// GitLab's group and project hook APIs are the same four calls over
-// different types, and the difference between them is not interesting to
-// the synchronization.
+// hookTarget is a group or project that webhooks are registered on.
 type hookTarget interface {
 	// scope names which kind of object this is, for the stored hook ID and
 	// for log messages.
@@ -41,11 +37,7 @@ type hookTarget interface {
 	remove(ctx context.Context, hookID int64) error
 }
 
-// hookTargetFor builds the target one recorded hook is attached to. The
-// sweep knows which kind it is walking and constructs targets directly;
-// cleanup reads the scope back off each stored row instead, so that a
-// deployment that switched scopes still removes what the old one left
-// behind.
+// hookTargetFor builds the target a recorded hook is attached to.
 func hookTargetFor(write hookManager, scope db.HookScope, targetID int64) hookTarget {
 	if scope == db.HookScopeGroup {
 		return &groupHookTarget{write: write, groupID: targetID}
@@ -61,7 +53,7 @@ type groupHookTarget struct {
 	groupID int64
 }
 
-func (t *groupHookTarget) scope() db.HookScope { return db.HookScopeGroup }
+func (*groupHookTarget) scope() db.HookScope { return db.HookScopeGroup }
 
 func (t *groupHookTarget) id() int64 { return t.groupID }
 
@@ -115,14 +107,8 @@ func (t *groupHookTarget) remove(ctx context.Context, hookID int64) error {
 	return nil
 }
 
-// clearCustomHeaders deletes every custom header a hook carries.
-//
-// This app sets none, so any it finds were added by whoever manages hooks
-// on the target, and change what GitLab sends this app. GitLab's edit API
-// only adds or replaces headers, so each has to go through its own call;
-// the edit's response lists them, so a hook without any costs nothing.
-// Finding one is worth a warning: somebody changed how this app's hook
-// delivers.
+// clearCustomHeaders deletes every custom header a hook carries, one call
+// each, and logs a warning when there are any.
 func clearCustomHeaders(target hookTarget, hookID int64, headers []*gitlab.HookCustomHeader, remove func(key string) error) error {
 	for _, header := range headers {
 		if header == nil || header.Key == "" {
@@ -152,7 +138,7 @@ type projectHookTarget struct {
 	projectID int64
 }
 
-func (t *projectHookTarget) scope() db.HookScope { return db.HookScopeProject }
+func (*projectHookTarget) scope() db.HookScope { return db.HookScopeProject }
 
 func (t *projectHookTarget) id() int64 { return t.projectID }
 

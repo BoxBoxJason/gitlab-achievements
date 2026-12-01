@@ -12,8 +12,8 @@ import (
 
 type fakeWriteAll struct {
 	fakeWriteVerifier
-	fakeAchievementWriter
 	fakeHookManager
+	fakeAchievementWriter
 }
 
 // fakeReadAll is what bootstrap reads, plus the group and project
@@ -43,6 +43,8 @@ func testCfg() *config.Config {
 }
 
 func TestRun_Success(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	writeAll := &fakeWriteAll{
@@ -76,6 +78,8 @@ func TestRun_Success(t *testing.T) {
 }
 
 func TestRun_StopsAtPermissionFailure(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	badWrite := validWriteVerifier()
@@ -102,6 +106,8 @@ func TestRun_StopsAtPermissionFailure(t *testing.T) {
 }
 
 func TestRun_StopsAtAchievementFailure(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	writeAll := &fakeWriteAll{

@@ -15,19 +15,8 @@ import (
 // as slow. It matches gorm's own default.
 const slowQueryThreshold = 200 * time.Millisecond
 
-// gormLogger routes gorm's logging through zap, and never with the values a
-// statement was run with.
-//
-// gorm's default logger writes to stdout, outside the structured log, and
-// interpolates every bound value into the SQL it prints. Some of those
-// values are credentials: a session row holds a GitLab access token, and a
-// lookup of one carries the session identifier that stands for it. Printing
-// the statement's shape alone keeps them out of the log while still saying
-// which query failed or ran slow.
-//
-// The zap logger is resolved at the time of each call rather than captured
-// at construction, so a connection opened before logging.Setup ran still
-// logs through whatever logger is installed later.
+// gormLogger routes gorm's logging through zap.L(), never including bound
+// values in the logged SQL.
 type gormLogger struct {
 	level logger.LogLevel
 }
@@ -39,7 +28,7 @@ func newGormLogger() *gormLogger {
 
 // LogMode returns a copy of the logger at level, which is how gorm's
 // Session(&gorm.Session{Logger: ...}) and Debug() adjust it.
-func (l *gormLogger) LogMode(level logger.LogLevel) logger.Interface {
+func (*gormLogger) LogMode(level logger.LogLevel) logger.Interface {
 	return &gormLogger{level: level}
 }
 
@@ -64,13 +53,9 @@ func (l *gormLogger) Error(_ context.Context, msg string, args ...any) {
 	}
 }
 
-// Trace reports a finished statement when it failed or ran slow.
-//
-// A failed statement is logged at debug rather than error. Every caller
-// already wraps the error it got back and reports it with the context of
-// what it was doing, so logging it here as well would report each failure
-// twice, and a record that was simply not found (a bad session cookie, an
-// unknown user) is not a failure at all.
+// Trace logs a statement that ran slow at warn level, and a failed one at
+// debug level (callers report their own errors). Record-not-found errors
+// are not failures.
 func (l *gormLogger) Trace(_ context.Context, begin time.Time, statement func() (string, int64), err error) {
 	if l.level <= logger.Silent {
 		return
@@ -82,9 +67,6 @@ func (l *gormLogger) Trace(_ context.Context, begin time.Time, statement func() 
 
 	switch {
 	case elapsed > slowQueryThreshold && l.level >= logger.Warn:
-		// Checked before failure: a statement that waited out busy_timeout
-		// and then failed is exactly what contention looks like, and the
-		// slow warning is what makes it visible at the default level.
 		sql, rows := statement()
 		fields := []zap.Field{
 			zap.String("component", "gorm"),
@@ -116,12 +98,14 @@ func (l *gormLogger) Trace(_ context.Context, begin time.Time, statement func() 
 			zap.Int64("rows", rows),
 			zap.Duration("elapsed", elapsed),
 		)
+	default:
 	}
 }
 
-// ParamsFilter drops a statement's bound values before gorm renders it for
-// Trace, so the SQL that reaches the log keeps its placeholders. gorm looks
-// for this method on the logger and, finding it, never interpolates.
-func (l *gormLogger) ParamsFilter(_ context.Context, sql string, _ ...any) (string, []any) {
+// ParamsFilter drops a statement's bound values, so gorm never interpolates
+// them into logged SQL.
+//
+//nolint:gocritic // unnamedResult: the signature is gorm's ParamsFilter interface
+func (*gormLogger) ParamsFilter(_ context.Context, sql string, _ ...any) (string, []any) {
 	return sql, nil
 }

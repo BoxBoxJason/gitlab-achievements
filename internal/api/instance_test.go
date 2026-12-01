@@ -8,9 +8,11 @@ import (
 )
 
 func TestInstance_DescribesTheDeployment(t *testing.T) {
+	t.Parallel()
+
 	want := Instance{GitLabURL: "https://gitlab.example.com", Version: "v1.2.3"}
 
-	rec := get(t, mustNew(testConn(t), Options{Instance: want}), InstancePath)
+	rec := get(t, mustNew(testConn(t), &Options{Instance: want}), InstancePath)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
@@ -21,7 +23,9 @@ func TestInstance_DescribesTheDeployment(t *testing.T) {
 }
 
 func TestInstance_SitsBehindAuthentication(t *testing.T) {
-	api := mustNew(testConn(t), Options{
+	t.Parallel()
+
+	api := mustNew(testConn(t), &Options{
 		Verifier: &stubVerifier{identity: &gitlabclient.Identity{ID: 1}},
 		Instance: Instance{GitLabURL: "https://gitlab.example.com"},
 	})

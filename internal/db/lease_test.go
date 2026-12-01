@@ -11,11 +11,8 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
 )
 
-// openMigratedTestDB opens a file-backed SQLite database rather than an
-// in-memory one, because leases are about contention: ":memory:" gives
-// every connection in the pool a private database of its own, so two
-// callers would never see each other's rows and every test here would pass
-// for the wrong reason.
+// openMigratedTestDB opens a migrated file-backed SQLite database, so every
+// connection in the pool shares it.
 func openMigratedTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
@@ -33,6 +30,8 @@ func openMigratedTestDB(t *testing.T) *gorm.DB {
 }
 
 func TestAcquireLease_HeldContextStaysLiveUntilReleased(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	held, release, err := db.AcquireLease(t.Context(), conn, db.BootstrapLease, db.LeaseOptions{})
@@ -52,6 +51,8 @@ func TestAcquireLease_HeldContextStaysLiveUntilReleased(t *testing.T) {
 }
 
 func TestAcquireLease_ReleaseIsRepeatable(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	_, release, err := db.AcquireLease(t.Context(), conn, db.BootstrapLease, db.LeaseOptions{})
@@ -66,6 +67,8 @@ func TestAcquireLease_ReleaseIsRepeatable(t *testing.T) {
 // TestAcquireLease_SecondCallerWaits is the property the bootstrap race
 // needs: while one process holds the lease, another does not get it.
 func TestAcquireLease_SecondCallerWaits(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	_, release, err := db.AcquireLease(t.Context(), conn, db.BootstrapLease, db.LeaseOptions{})
@@ -73,10 +76,10 @@ func TestAcquireLease_SecondCallerWaits(t *testing.T) {
 		t.Fatalf("expected to take an uncontended lease, got: %v", err)
 	}
 
-	defer release()
+	t.Cleanup(release)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancel()
+	t.Cleanup(cancel)
 
 	_, _, err = db.AcquireLease(ctx, conn, db.BootstrapLease, db.LeaseOptions{Retry: 10 * time.Millisecond})
 	if err == nil {
@@ -87,6 +90,8 @@ func TestAcquireLease_SecondCallerWaits(t *testing.T) {
 // TestAcquireLease_HandedOverOnRelease checks the waiter is not merely
 // blocked but actually gets the lease once the holder gives it up.
 func TestAcquireLease_HandedOverOnRelease(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	_, release, err := db.AcquireLease(t.Context(), conn, db.BootstrapLease, db.LeaseOptions{})
@@ -119,13 +124,11 @@ func TestAcquireLease_HandedOverOnRelease(t *testing.T) {
 	}
 }
 
-// TestAcquireLease_ExpiredClaimIsTakenOver covers the holder that died
-// without releasing: nothing renews its claim any more, so it has to run
-// out rather than deadlock every process that starts afterwards.
-//
-// The dead holder is written directly rather than acquired and abandoned,
-// because a live holder keeps renewing and would never expire.
+// TestAcquireLease_ExpiredClaimIsTakenOver checks that an expired claim is
+// taken over. The dead holder is written directly.
 func TestAcquireLease_ExpiredClaimIsTakenOver(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	err := conn.Create(&db.Lease{
@@ -138,7 +141,7 @@ func TestAcquireLease_ExpiredClaimIsTakenOver(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 
 	_, release, err := db.AcquireLease(ctx, conn, db.BootstrapLease, db.LeaseOptions{Retry: 10 * time.Millisecond})
 	if err != nil {
@@ -148,32 +151,31 @@ func TestAcquireLease_ExpiredClaimIsTakenOver(t *testing.T) {
 	release()
 }
 
-// TestAcquireLease_LiveHolderIsNotExpiredOutFromUnderItself checks the
-// renewal actually renews: a holder whose work outlasts a single TTL must
-// keep its claim rather than have a waiter take it away mid-bootstrap.
+// TestAcquireLease_LiveHolderIsNotExpiredOutFromUnderItself checks that a
+// holder outliving one TTL keeps its claim.
 func TestAcquireLease_LiveHolderIsNotExpiredOutFromUnderItself(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	held, release, err := db.AcquireLease(t.Context(), conn, db.BootstrapLease, db.LeaseOptions{
-		TTL:   60 * time.Millisecond,
+		TTL:   300 * time.Millisecond,
 		Retry: 10 * time.Millisecond,
 	})
 	if err != nil {
 		t.Fatalf("expected to take an uncontended lease, got: %v", err)
 	}
 
-	defer release()
+	t.Cleanup(release)
 
-	// Several TTLs' worth of work, which only survives if the renewal
-	// loop is pushing the claim out behind it.
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(time.Second)
 
 	if held.Err() != nil {
 		t.Fatalf("expected the holder to keep its lease while working, got: %v", held.Err())
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancel()
+	t.Cleanup(cancel)
 
 	_, _, err = db.AcquireLease(ctx, conn, db.BootstrapLease, db.LeaseOptions{Retry: 10 * time.Millisecond})
 	if err == nil {
@@ -181,10 +183,11 @@ func TestAcquireLease_LiveHolderIsNotExpiredOutFromUnderItself(t *testing.T) {
 	}
 }
 
-// TestAcquireLease_TakeoverCancelsTheOriginalHolder is what makes the
-// lease worth taking: a holder that stalled past its claim must stop
-// working rather than run alongside whoever holds it now.
+// TestAcquireLease_TakeoverCancelsTheOriginalHolder checks that a holder
+// whose claim was taken over has its context cancelled.
 func TestAcquireLease_TakeoverCancelsTheOriginalHolder(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	held, release, err := db.AcquireLease(t.Context(), conn, db.BootstrapLease, db.LeaseOptions{
@@ -195,7 +198,7 @@ func TestAcquireLease_TakeoverCancelsTheOriginalHolder(t *testing.T) {
 		t.Fatalf("expected to take an uncontended lease, got: %v", err)
 	}
 
-	defer release()
+	t.Cleanup(release)
 
 	// Another process takes the row over directly, which is what it would
 	// do once this holder's claim ran out.
@@ -217,6 +220,8 @@ func TestAcquireLease_TakeoverCancelsTheOriginalHolder(t *testing.T) {
 }
 
 func TestAcquireLease_SeparateNamesDoNotContend(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	_, release, err := db.AcquireLease(t.Context(), conn, db.BootstrapLease, db.LeaseOptions{})
@@ -224,7 +229,7 @@ func TestAcquireLease_SeparateNamesDoNotContend(t *testing.T) {
 		t.Fatalf("expected to take an uncontended lease, got: %v", err)
 	}
 
-	defer release()
+	t.Cleanup(release)
 
 	_, otherRelease, err := db.AcquireLease(t.Context(), conn, "something-else", db.LeaseOptions{
 		Retry: 10 * time.Millisecond,

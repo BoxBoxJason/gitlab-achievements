@@ -8,13 +8,8 @@ import (
 // MePath is where a signed-in caller learns who they are.
 const MePath = PathPrefix + "me"
 
-// Me is the caller's own identity, and their record when they have one.
-//
-// Record is null for somebody this app has no activity for yet, or who is
-// left out of achievements, which is the same 404 /users/{ref} would
-// answer, folded into a 200 here: being signed in is the question this
-// endpoint answers, and a frontend asking it should not have to treat
-// "signed in, nothing earned yet" as an error.
+// Me is the caller's identity, and their record when they have one. Record
+// is null for an unknown or excluded user.
 type Me struct {
 	Record        *Detail       `json:"record"`
 	Participation *OptOutStatus `json:"participation,omitempty"`
@@ -23,12 +18,8 @@ type Me struct {
 	GitLabUserID  int64         `json:"gitlab_user_id"`
 }
 
-// handleMe serves the caller's identity.
-//
-// Without authentication there is no caller to describe, so it is a 404,
-// like the opt-out endpoints. A frontend can call it on load to decide
-// whether to show a login button: 401 means not signed in, 200 means
-// signed in, 404 means this deployment has no sign-in at all.
+// handleMe serves the caller's identity. It answers 404 when
+// authentication is disabled.
 func (a *API) handleMe(resp http.ResponseWriter, req *http.Request) {
 	identity, ok := IdentityFrom(req.Context())
 	if !ok {
@@ -48,17 +39,18 @@ func (a *API) handleMe(resp http.ResponseWriter, req *http.Request) {
 		a.fail(resp, req, err)
 
 		return
+	default:
 	}
 
 	if a.exclusions != nil {
-		reason, optedOutAt, statusErr := a.exclusions.Status(req.Context(), identity.ID, identity.Username)
+		standing, statusErr := a.exclusions.Status(req.Context(), identity.ID, identity.Username)
 		if statusErr != nil {
 			a.fail(resp, req, statusErr)
 
 			return
 		}
 
-		caller.Participation = participation(a.exclusions, reason, optedOutAt)
+		caller.Participation = participation(a.exclusions, &standing)
 	}
 
 	a.writeJSON(resp, caller)

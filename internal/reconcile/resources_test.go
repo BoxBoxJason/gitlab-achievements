@@ -1,0 +1,161 @@
+package reconcile
+
+import (
+	"testing"
+	"time"
+
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
+
+	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	appdb "github.com/boxboxjason/gitlab-achievements/internal/db"
+)
+
+func TestCompletedAt_RejectsAnUnreadableWatermark(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	if err := conn.Create(&appdb.SyncState{Key: completedStateKey, Value: "yesterday"}).Error; err != nil {
+		t.Fatalf("failed to seed the watermark: %v", err)
+	}
+
+	if _, _, err := CompletedAt(conn); err == nil {
+		t.Error("expected an unparseable watermark to be reported rather than treated as absent")
+	}
+}
+
+func TestRun_CreditsMergesInTheWindowToTheirAuthors(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	inWindow := startedAt.Add(-time.Hour)
+	beforeWindow := startedAt.Add(-30 * 24 * time.Hour)
+
+	read := oneProjectInstance()
+	read.merged = map[int64][]*gitlab.BasicMergeRequest{
+		1: {
+			{ID: 54, ProjectID: 1, MergedAt: &beforeWindow, Author: &gitlab.BasicUser{ID: 99}},
+			{ID: 55, ProjectID: 1, MergedAt: &inWindow, Author: &gitlab.BasicUser{ID: 99}},
+		},
+	}
+
+	processor := &recorder{}
+
+	report, err := runPass(t, read, conn, processor)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	var landed []string
+
+	for _, event := range processor.events {
+		if event.Kind == activity.KindMergeRequestLanded {
+			landed = append(landed, event.DedupKey)
+		}
+	}
+
+	if len(landed) != 1 || landed[0] != "merge_request:55:landed" {
+		t.Errorf("expected only the merge in the window, got %v", landed)
+	}
+
+	if report.MergeRequests != 1 {
+		t.Errorf("expected 1 merge request in the report, got %d", report.MergeRequests)
+	}
+
+	opt := read.mergedOpt[1]
+	if opt.State == nil || *opt.State != "merged" || opt.UpdatedAfter == nil || !opt.UpdatedAfter.Equal(report.Since) {
+		t.Errorf("expected merged merge requests updated in the window to be asked for, got %+v", opt)
+	}
+}
+
+func TestRun_ReReadsReleasesUntilTheFirstOneBeforeTheWindow(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	at := func(ago time.Duration) *time.Time {
+		moment := startedAt.Add(-ago)
+
+		return &moment
+	}
+
+	author := gitlab.BasicUser{ID: 10, Username: "alice"}
+
+	read := oneProjectInstance()
+	read.releases = map[int64][]*gitlab.Release{
+		// Newest first, as asked for.
+		1: {
+			{TagName: "v1.1", CreatedAt: at(time.Hour), Author: author},
+			{TagName: "v1.0", CreatedAt: at(30 * 24 * time.Hour), Author: author},
+			{TagName: "v0.9", CreatedAt: at(time.Minute), Author: author},
+		},
+	}
+
+	processor := &recorder{}
+
+	report, err := runPass(t, read, conn, processor)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	var keys []string
+
+	for _, event := range processor.events {
+		if event.Kind == activity.KindReleasePublished {
+			keys = append(keys, event.DedupKey)
+		}
+	}
+
+	// v0.9 is out of order on purpose: the listing stops at v1.0, so a
+	// release past it is never looked at.
+	if len(keys) != 1 || keys[0] != "release:1:v1.1" || report.Releases != 1 {
+		t.Errorf("expected only v1.1, got %v (%d in the report)", keys, report.Releases)
+	}
+}
+
+func TestRun_CountsAPassAfterAFailureAsAFix(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	read := oneProjectInstance()
+	read.details[500].Ref = "main"
+	read.previous = map[int64]gitlab.BuildStateValue{500: gitlab.Failed}
+
+	processor := &recorder{}
+
+	if _, err := runPass(t, read, conn, processor); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	var fixes []string
+
+	for _, event := range processor.events {
+		if event.Kind == activity.KindPipelineFixed {
+			fixes = append(fixes, event.DedupKey)
+		}
+	}
+
+	if len(fixes) != 1 || fixes[0] != "pipeline:500:pipeline_fixed" {
+		t.Errorf("expected pipeline 500 to count as a fix, got %v", fixes)
+	}
+}
+
+func TestRun_AsksAboutPredecessorsOnlyForPassingPipelines(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	read := oneProjectInstance()
+	read.details[500].Ref = "main"
+	read.details[500].Status = "failed"
+
+	if _, err := runPass(t, read, conn, &recorder{}); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if len(read.lookups) != 0 {
+		t.Errorf("expected no lookup for a failed pipeline, got %v", read.lookups)
+	}
+}

@@ -10,11 +10,10 @@ import (
 	appdb "github.com/boxboxjason/gitlab-achievements/internal/db"
 )
 
-// expEntry is a one-entry catalog with an EXP reward, the shape these
-// tests vary between sync runs.
-func expEntry(threshold, exp int64) []catalog.Entry {
+// expEntry is a one-entry catalog with an EXP reward.
+func expEntry(exp int64) []catalog.Entry {
 	return []catalog.Entry{
-		{CriteriaKey: "commits", Tier: 1, Threshold: threshold, Exp: exp, Name: "Committer I", Description: "Made 10 commits."},
+		{CriteriaKey: "commits", Tier: 1, Threshold: 10, Exp: exp, Name: "Committer I", Description: "Made 10 commits."},
 	}
 }
 
@@ -58,10 +57,12 @@ func expTotalOf(t *testing.T, conn *gorm.DB, userID int64) int64 {
 }
 
 func TestCreateAchievement_PersistsExpReward(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
-	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 7)); err != nil {
+	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7)); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
@@ -76,14 +77,16 @@ func TestCreateAchievement_PersistsExpReward(t *testing.T) {
 }
 
 func TestReconcileAchievements_ExpOnlyChangeSkipsGitLabCall(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
-	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 7)); err != nil {
+	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7)); err != nil {
 		t.Fatalf("expected no error seeding, got: %v", err)
 	}
 
-	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 70))
+	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(70))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -99,7 +102,7 @@ func TestReconcileAchievements_ExpOnlyChangeSkipsGitLabCall(t *testing.T) {
 	}
 
 	var def appdb.AchievementDefinition
-	if err := conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&def).Error; err != nil {
+	if err = conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&def).Error; err != nil {
 		t.Fatalf("failed to load persisted definition: %v", err)
 	}
 
@@ -109,10 +112,12 @@ func TestReconcileAchievements_ExpOnlyChangeSkipsGitLabCall(t *testing.T) {
 }
 
 func TestRepairExpTotals_RebuildsHoldersAfterARetune(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
-	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 7)); err != nil {
+	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7)); err != nil {
 		t.Fatalf("expected no error seeding, got: %v", err)
 	}
 
@@ -120,7 +125,7 @@ func TestRepairExpTotals_RebuildsHoldersAfterARetune(t *testing.T) {
 
 	// The retune pays more for a tier alice already holds. She earns
 	// nothing new, so only the sweep can bring her total along.
-	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 70))
+	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(70))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -140,19 +145,21 @@ func TestRepairExpTotals_RebuildsHoldersAfterARetune(t *testing.T) {
 }
 
 func TestRepairExpTotals_BuildsTotalsOnTheUpgradeThatIntroducedExp(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
 	// What the schema migration leaves behind on an instance that has been
 	// awarding since before EXP existed: definitions worth nothing, awards
 	// against them, and holders sitting at zero.
-	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 0)); err != nil {
+	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(0)); err != nil {
 		t.Fatalf("expected no error seeding, got: %v", err)
 	}
 
 	user := awardTo(t, conn, "alice", 100, 0)
 
-	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 7))
+	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -172,10 +179,12 @@ func TestRepairExpTotals_BuildsTotalsOnTheUpgradeThatIntroducedExp(t *testing.T)
 }
 
 func TestRepairExpTotals_SkipsTheSweepWhenNothingChanged(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
-	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 7)); err != nil {
+	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7)); err != nil {
 		t.Fatalf("expected no error seeding, got: %v", err)
 	}
 
@@ -184,7 +193,7 @@ func TestRepairExpTotals_SkipsTheSweepWhenNothingChanged(t *testing.T) {
 	// periodic audit of every user on the instance.
 	user := awardTo(t, conn, "alice", 100, 999)
 
-	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(10, 7))
+	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -208,10 +217,12 @@ func TestRepairExpTotals_SkipsTheSweepWhenNothingChanged(t *testing.T) {
 }
 
 func TestReconcileAchievements_RecreatedEntryKeepsItsExpReward(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
-	entries := expEntry(10, 7)
+	entries := expEntry(7)
 	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", entries); err != nil {
 		t.Fatalf("expected no error seeding, got: %v", err)
 	}
@@ -236,7 +247,7 @@ func TestReconcileAchievements_RecreatedEntryKeepsItsExpReward(t *testing.T) {
 	}
 
 	var recreated appdb.AchievementDefinition
-	if err := conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&recreated).Error; err != nil {
+	if err = conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&recreated).Error; err != nil {
 		t.Fatalf("failed to load recreated definition: %v", err)
 	}
 

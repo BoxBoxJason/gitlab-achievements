@@ -16,7 +16,7 @@ func scrapeDeliveries(t *testing.T, eventType, result string) float64 {
 	t.Helper()
 
 	rec := httptest.NewRecorder()
-	metrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 
 	pattern := regexp.MustCompile(`gitlab_achievements_webhook_deliveries_total\{event_type="` +
 		regexp.QuoteMeta(eventType) + `",result="` + regexp.QuoteMeta(result) + `"\} (\S+)`)
@@ -34,7 +34,7 @@ func scrapeDeliveries(t *testing.T, eventType, result string) float64 {
 	return value
 }
 
-func TestReceiver_CountsDeliveriesByResult(t *testing.T) {
+func TestReceiver_CountsDeliveriesByResult(t *testing.T) { //nolint:paralleltest // asserts deltas of process-wide Prometheus counters
 	receiver := NewReceiver("s3cr3t", &fakeDispatcher{})
 
 	acceptedBefore := scrapeDeliveries(t, "Push Hook", metrics.DeliveryAccepted)
@@ -52,7 +52,7 @@ func TestReceiver_CountsDeliveriesByResult(t *testing.T) {
 	}
 }
 
-func TestReceiver_BoundsTheEventTypeLabel(t *testing.T) {
+func TestReceiver_BoundsTheEventTypeLabel(t *testing.T) { //nolint:paralleltest // asserts deltas of process-wide Prometheus counters
 	receiver := NewReceiver("s3cr3t", &fakeDispatcher{})
 
 	before := scrapeDeliveries(t, "other", metrics.DeliveryUnauthorized)

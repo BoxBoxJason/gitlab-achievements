@@ -1,7 +1,16 @@
+// Package main is the gitlab-achievements entry point.
 package main
 
-import appcmd "github.com/boxboxjason/gitlab-achievements/cmd"
+import (
+	"log"
+
+	appcmd "github.com/boxboxjason/gitlab-achievements/cmd"
+)
 
 func main() {
-	appcmd.Execute()
+	err := appcmd.Execute()
+	if err != nil {
+		log.SetFlags(0)
+		log.Fatal(err)
+	}
 }

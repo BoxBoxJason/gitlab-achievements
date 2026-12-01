@@ -16,24 +16,14 @@ func IsNotFound(err error) bool {
 	return errors.Is(err, gitlab.ErrNotFound)
 }
 
-// IsPermissionError reports whether err represents an authentication or
-// authorization failure (401/403): the token is missing, invalid, expired,
-// or lacks the scope/role required for the call. These are not worth
-// retrying. They need operator intervention (rotate the token, fix its
-// role) rather than a backoff.
+// IsPermissionError reports whether err is a 401 or 403 response.
 func IsPermissionError(err error) bool {
 	return gitlab.HasStatusCode(err, http.StatusUnauthorized) ||
 		gitlab.HasStatusCode(err, http.StatusForbidden)
 }
 
-// IsTransient reports whether err is likely to succeed if the call is
-// retried later: a 429 or 5xx response, or a network-level failure that
-// never reached GitLab (timeout, connection reset, DNS failure).
-//
-// Note that client-go already retries 429/5xx responses internally with
-// backoff (honoring Retry-After); IsTransient surfaces after those retries
-// are exhausted, and is meant for a caller-level decision such as
-// rescheduling a background job.
+// IsTransient reports whether err is likely to succeed if retried later: a
+// 429 or 5xx response, or a network-level failure.
 func IsTransient(err error) bool {
 	if err == nil {
 		return false
@@ -60,11 +50,8 @@ func IsTransient(err error) bool {
 	return ok
 }
 
-// MutationError wraps the user-facing messages returned inside a GraphQL
-// mutation payload's `errors` field. GitLab returns these alongside a 200
-// OK response, a permission problem such as "you don't have permission to
-// award this achievement" surfaces here, not as an IsPermissionError
-// transport failure.
+// MutationError wraps the messages returned in a GraphQL mutation payload's
+// `errors` field, alongside a 200 OK response.
 type MutationError struct {
 	Mutation string
 	Messages []string

@@ -18,9 +18,7 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
 )
 
-// iconMaxAge is how long a browser may cache an achievement icon. The icons
-// are compiled into the binary, so they change only with a release, and the
-// ETag lets a browser revalidate cheaply once the day is up.
+// iconMaxAge is the Cache-Control of achievement icons.
 const iconMaxAge = "public, max-age=86400"
 
 // icon is one criteria's image, read out of the binary once.
@@ -29,14 +27,8 @@ type icon struct {
 	data []byte
 }
 
-// loadIcons reads every criteria's image out of the binary.
-//
-// They are read once, when the API is built, rather than per request: the
-// set is a few dozen small PNGs fixed at compile time, and the icon route
-// is served without authentication (see routes), so a request for one
-// should cost no more than copying bytes already in memory. An image the
-// catalog names but the binary does not hold is left out and logged, and
-// then answers 404 like a criteria with no image.
+// loadIcons reads every criteria's image from the binary. Images the
+// catalog names but the binary lacks are logged and left out.
 func loadIcons() map[string]icon {
 	icons := map[string]icon{}
 
@@ -107,15 +99,8 @@ type Catalog struct {
 	Criteria []AchievementCriteria `json:"criteria"`
 }
 
-// handleAchievements serves the catalog.
-//
-// The tiers come from the definitions bootstrap created, which are what
-// GitLab actually holds, rather than from the catalog in code: the two only
-// differ between a catalog change and the next start, and in that window
-// the database is the one telling the truth. The catalog in code supplies
-// what GitLab has no field for, the category and the stack's title, and
-// whether there is an icon: the icon route serves the binary's copy, so
-// the binary is the one that knows whether it has one to serve.
+// handleAchievements serves the catalog: tiers from the stored definitions,
+// and category, title and icon from the catalog in code.
 func (a *API) handleAchievements(resp http.ResponseWriter, req *http.Request) {
 	var definitions []db.AchievementDefinition
 
@@ -134,7 +119,9 @@ func (a *API) handleAchievements(resp http.ResponseWriter, req *http.Request) {
 func buildCatalog(definitions []db.AchievementDefinition, icons map[string]icon) Catalog {
 	byCriteria := map[string][]AchievementTier{}
 
-	for _, definition := range definitions {
+	for i := range definitions {
+		definition := &definitions[i]
+
 		byCriteria[definition.CriteriaKey] = append(byCriteria[definition.CriteriaKey], AchievementTier{
 			Name:        definition.Name,
 			Description: definition.Description,
@@ -155,17 +142,14 @@ func buildCatalog(definitions []db.AchievementDefinition, icons map[string]icon)
 
 		delete(byCriteria, entry.Key)
 
-		_, hasIcon := icons[entry.Key]
-		criteria = append(criteria, criteriaOf(entry.Key, entry.Category, entry.Title, tiers, hasIcon))
+		criteria = append(criteria, criteriaOf(entry.Key, entry.Category, entry.Title, tiers, iconURL(icons, entry.Key)))
 	}
 
-	// A criteria the database holds but the catalog in code no longer
-	// does is still reported, uncategorized, until bootstrap cleans it up:
-	// users may hold tiers of it, and those show on their records. It has
-	// no icon, since the binary no longer knows it.
+	// Criteria the database holds but the catalog no longer has are listed
+	// uncategorized and without an icon.
 	leftover := make([]AchievementCriteria, 0, len(byCriteria))
 	for key, tiers := range byCriteria {
-		leftover = append(leftover, criteriaOf(key, "", key, tiers, false))
+		leftover = append(leftover, criteriaOf(key, "", key, tiers, ""))
 	}
 
 	slices.SortFunc(leftover, func(a, b AchievementCriteria) int {
@@ -176,29 +160,27 @@ func buildCatalog(definitions []db.AchievementDefinition, icons map[string]icon)
 }
 
 // criteriaOf assembles one catalog row.
-func criteriaOf(key, category, title string, tiers []AchievementTier, hasIcon bool) AchievementCriteria {
-	row := AchievementCriteria{
+func criteriaOf(key, category, title string, tiers []AchievementTier, icon string) AchievementCriteria {
+	return AchievementCriteria{
 		CriteriaKey: key,
 		Category:    category,
 		Title:       title,
 		Tiers:       tiers,
+		IconURL:     icon,
 	}
-
-	if hasIcon {
-		row.IconURL = PathPrefix + "achievements/" + url.PathEscape(key) + "/icon"
-	}
-
-	return row
 }
 
-// handleAchievementIcon serves the art every tier of a criteria is drawn
-// from.
-//
-// It is the art bootstrap uploads to GitLab as each tier's avatar, without
-// the tier marker drawn over it there: the frontend shows the tier beside
-// the icon instead. It is served from the copy compiled into this binary,
-// so a frontend need not reach GitLab for it. http.ServeContent answers a
-// revalidation carrying the ETag with a bodiless 304.
+// iconURL returns the URL of the criteria's icon, or "" when icons has none.
+func iconURL(icons map[string]icon, criteriaKey string) string {
+	if _, ok := icons[criteriaKey]; !ok {
+		return ""
+	}
+
+	return PathPrefix + "achievements/" + url.PathEscape(criteriaKey) + "/icon"
+}
+
+// handleAchievementIcon serves a criteria's art, without tier marker, from
+// the copy compiled into the binary, with an ETag.
 func (a *API) handleAchievementIcon(resp http.ResponseWriter, req *http.Request) {
 	image, ok := a.icons[req.PathValue("criteria")]
 	if !ok {

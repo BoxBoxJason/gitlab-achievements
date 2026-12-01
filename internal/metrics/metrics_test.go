@@ -13,6 +13,8 @@ import (
 )
 
 func TestMiddleware_LabelsByMatchedPattern(t *testing.T) {
+	t.Parallel()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(resp http.ResponseWriter, _ *http.Request) {
 		resp.WriteHeader(http.StatusOK)
@@ -26,7 +28,7 @@ func TestMiddleware_LabelsByMatchedPattern(t *testing.T) {
 	before := testutil.ToFloat64(httpRequests.WithLabelValues("/webhooks/gitlab", http.MethodPost, "401"))
 
 	for range 2 {
-		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/webhooks/gitlab", nil))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/gitlab", http.NoBody))
 	}
 
 	after := testutil.ToFloat64(httpRequests.WithLabelValues("/webhooks/gitlab", http.MethodPost, "401"))
@@ -36,7 +38,7 @@ func TestMiddleware_LabelsByMatchedPattern(t *testing.T) {
 
 	unmatchedBefore := testutil.ToFloat64(httpRequests.WithLabelValues(unmatchedRoute, http.MethodGet, "404"))
 
-	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/does-not-exist", nil))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/does-not-exist", http.NoBody))
 
 	unmatchedAfter := testutil.ToFloat64(httpRequests.WithLabelValues(unmatchedRoute, http.MethodGet, "404"))
 	if unmatchedAfter-unmatchedBefore != 1 {
@@ -45,14 +47,18 @@ func TestMiddleware_LabelsByMatchedPattern(t *testing.T) {
 }
 
 func TestMiddleware_DefaultStatusIsOK(t *testing.T) {
+	t.Parallel()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /implicit", func(resp http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(resp, "body without an explicit status")
+		if _, err := io.WriteString(resp, "body without an explicit status"); err != nil {
+			t.Error(err)
+		}
 	})
 
 	before := testutil.ToFloat64(httpRequests.WithLabelValues("/implicit", http.MethodGet, "200"))
 
-	Middleware(mux).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/implicit", nil))
+	Middleware(mux).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/implicit", http.NoBody))
 
 	if testutil.ToFloat64(httpRequests.WithLabelValues("/implicit", http.MethodGet, "200"))-before != 1 {
 		t.Fatal("expected a handler that never called WriteHeader to be counted as 200")
@@ -60,6 +66,8 @@ func TestMiddleware_DefaultStatusIsOK(t *testing.T) {
 }
 
 func TestMethodLabel_BoundsUnknownMethods(t *testing.T) {
+	t.Parallel()
+
 	if got := methodLabel("PROPFIND"); got != "other" {
 		t.Fatalf("methodLabel(PROPFIND) = %q, want other", got)
 	}
@@ -76,6 +84,8 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestTransport_CountsStatusesAndTransportErrors(t *testing.T) {
+	t.Parallel()
+
 	statuses := []int{http.StatusOK, http.StatusTooManyRequests}
 	calls := 0
 
@@ -91,11 +101,13 @@ func TestTransport_CountsStatusesAndTransportErrors(t *testing.T) {
 	rt := Transport("test-client", base)
 
 	for range 3 {
-		req := httptest.NewRequest(http.MethodGet, "https://gitlab.example.com/api/v4/user", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://gitlab.example.com/api/v4/user", http.NoBody)
 
 		resp, err := rt.RoundTrip(req)
 		if err == nil {
-			_ = resp.Body.Close()
+			if closeErr := resp.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
 		}
 	}
 
@@ -107,6 +119,8 @@ func TestTransport_CountsStatusesAndTransportErrors(t *testing.T) {
 }
 
 func TestJob_RecordsResultAndLastSuccess(t *testing.T) {
+	t.Parallel()
+
 	failure := errors.New("sweep failed")
 	succeed := Job("test_job", func(context.Context) error { return nil })
 	fail := Job("test_job", func(context.Context) error { return failure })
@@ -135,6 +149,8 @@ func TestJob_RecordsResultAndLastSuccess(t *testing.T) {
 }
 
 func TestJob_SeedsLastSuccessWhenScheduled(t *testing.T) {
+	t.Parallel()
+
 	Job("test_job_seeded", func(context.Context) error { return nil })
 
 	if testutil.ToFloat64(jobLastSuccess.WithLabelValues("test_job_seeded")) == 0 {
@@ -143,6 +159,8 @@ func TestJob_SeedsLastSuccessWhenScheduled(t *testing.T) {
 }
 
 func TestJob_ShutdownIsNotAFailure(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -156,12 +174,15 @@ func TestJob_ShutdownIsNotAFailure(t *testing.T) {
 	}
 }
 
-// Prometheus attaches job and instance to every series it scrapes. A metric
-// label of either name is renamed to exported_* on a default scrape, so the
-// documented alerts filtering on it would silently match nothing.
+// TestMetrics_NoLabelClashesWithTargetLabels checks that no metric uses the
+// job or instance labels Prometheus attaches on scrape.
 func TestMetrics_NoLabelClashesWithTargetLabels(t *testing.T) {
+	t.Parallel()
+
 	// Seed a series on every job metric, which are absent until used.
-	Job("test_job_labels", func(context.Context) error { return nil })(t.Context()) //nolint:errcheck // always nil
+	if err := Job("test_job_labels", func(context.Context) error { return nil })(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 
 	families, err := registry.Gather()
 	if err != nil {
@@ -171,9 +192,8 @@ func TestMetrics_NoLabelClashesWithTargetLabels(t *testing.T) {
 	for _, family := range families {
 		for _, metric := range family.GetMetric() {
 			for _, label := range metric.GetLabel() {
-				switch label.GetName() {
-				case "job", "instance":
-					t.Errorf("%s has a %q label, which Prometheus renames on scrape", family.GetName(), label.GetName())
+				if name := label.GetName(); name == "job" || name == "instance" {
+					t.Errorf("%s has a %q label, which Prometheus renames on scrape", family.GetName(), name)
 				}
 			}
 		}
@@ -181,6 +201,8 @@ func TestMetrics_NoLabelClashesWithTargetLabels(t *testing.T) {
 }
 
 func TestTrackQueue_ReplacesTheSource(t *testing.T) {
+	t.Parallel()
+
 	TrackQueue(func() int { return 3 }, 10)
 	TrackQueue(func() int { return 7 }, 20)
 
@@ -194,11 +216,13 @@ func TestTrackQueue_ReplacesTheSource(t *testing.T) {
 }
 
 func TestHandler_ServesTheTextFormat(t *testing.T) {
+	t.Parallel()
+
 	SetBuildInfo("v-test")
-	SetReady(true)
+	TrackReadiness(func() bool { return true })
 
 	rec := httptest.NewRecorder()
-	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 
 	body := rec.Body.String()
 	for _, want := range []string{
@@ -213,10 +237,9 @@ func TestHandler_ServesTheTextFormat(t *testing.T) {
 	}
 }
 
-// A Ready server whose sweeps all fail ingests nothing, and this gauge is
-// the only metric that tells it apart from a healthy one: it has to start
-// at 0, not be absent, for an alert on it to fire.
 func TestSetWebhooksLive_FlipsFromZero(t *testing.T) {
+	t.Parallel()
+
 	webhooksLive.Set(0)
 
 	if got := testutil.ToFloat64(webhooksLive); got != 0 {

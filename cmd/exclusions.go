@@ -14,12 +14,8 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/metrics"
 )
 
-// buildExclusionFilter builds the filter deciding who takes part, asking
-// GitLab through lookup whether an account is a bot.
-//
-// Self-service opt-out is only offered where the API knows who is asking.
-// Without authentication there is no caller identity to opt out, so the
-// endpoints would have nothing to act on.
+// buildExclusionFilter builds the exclusion filter. Opt-out is only allowed
+// with GitLab authentication.
 func buildExclusionFilter(cfg *config.Config, conn *gorm.DB, lookup exclusion.BotLookup) (*exclusion.Filter, error) {
 	policy, err := exclusion.NewPolicy(cfg.ExcludeBots, cfg.ExcludeUsers, cfg.ExcludeUsernamePattern)
 	if err != nil {
@@ -32,10 +28,7 @@ func buildExclusionFilter(cfg *config.Config, conn *gorm.DB, lookup exclusion.Bo
 }
 
 // applyExclusions builds a filter and re-decides every tracked user against
-// it, so a user the operator just excluded is already off the leaderboard
-// by the time the server answers, and has nothing pushed to GitLab by a
-// one-off backfill or reconcile run's award delivery. lookup may be nil:
-// re-deciding asks GitLab nothing.
+// it. lookup may be nil.
 func applyExclusions(ctx context.Context, cfg *config.Config, conn *gorm.DB, lookup exclusion.BotLookup) (*exclusion.Filter, error) {
 	filter, err := buildExclusionFilter(cfg, conn, lookup)
 	if err != nil {
@@ -58,13 +51,8 @@ func applyExclusions(ctx context.Context, cfg *config.Config, conn *gorm.DB, loo
 	return filter, nil
 }
 
-// startBotSweep asks GitLab, once and in the background, about every
-// tracked user not yet classified as a bot or not: everyone recorded before
-// bot exclusion existed, and anyone GitLab could not be asked about when
-// they were first seen.
-//
-// It reads through a client paced like the backfill's, since on an
-// instance with history it is a lookup per user.
+// startBotSweep classifies, in the background, every tracked user not yet
+// checked for being a bot, through a rate-limited read client.
 func startBotSweep(ctx context.Context, jobs *sync.WaitGroup, cfg *config.Config, conn *gorm.DB) {
 	if !cfg.ExcludeBots {
 		return

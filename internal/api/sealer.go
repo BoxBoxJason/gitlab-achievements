@@ -23,19 +23,12 @@ const (
 	sealKeyBytes = 32
 )
 
-// errUnsealable reports a stored credential that cannot be decrypted: it was
-// sealed under a different secret, written before tokens were encrypted at
-// all, or tampered with. All three mean the session is unusable.
+// errUnsealable reports a stored credential that cannot be decrypted.
 var errUnsealable = errors.New("stored credential cannot be decrypted")
 
-// sealer encrypts the GitLab tokens a session holds, so a copy of the
-// database (a backup, a dump attached to a ticket) does not hand out
-// working credentials for everyone logged in.
-//
-// It is AES-256-GCM under a key derived from a secret the operator supplies
-// (SESSION_SECRET) and keeps out of the database. Each ciphertext is
-// bound to the session it belongs to through GCM's additional data, so a
-// sealed token copied onto another session's row does not decrypt there.
+// sealer encrypts session tokens with AES-256-GCM under a key derived from
+// the session secret. Each ciphertext is bound to its row through GCM's
+// additional data.
 type sealer struct {
 	aead cipher.AEAD
 }
@@ -65,8 +58,7 @@ func newSealer(secret string) (*sealer, error) {
 }
 
 // seal encrypts plaintext for the row identified by binding. An empty
-// plaintext seals to the empty string, so an absent refresh token stays
-// recognizably absent.
+// plaintext seals to the empty string.
 func (s *sealer) seal(plaintext, binding string) (string, error) {
 	if plaintext == "" {
 		return "", nil

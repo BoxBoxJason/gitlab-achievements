@@ -1,8 +1,6 @@
-// Package db defines the application's persistence schema and manages the
-// database connection and migrations. It supports PostgreSQL, SQLite,
-// MySQL/MariaDB, and SQL Server, selected from the DSN's scheme, and
-// exposes no query helpers of its own; data-access logic belongs to callers
-// built on top of *gorm.DB.
+// Package db defines the persistence schema and manages the database
+// connection and migrations. PostgreSQL, SQLite, MySQL/MariaDB and SQL Server
+// are supported, selected from the DSN's scheme.
 package db
 
 import (
@@ -18,20 +16,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// Open establishes a connection to the database identified by dsn and
-// verifies it is reachable. The DBMS is selected from the DSN's scheme:
+// Open connects to the database identified by dsn and checks it is
+// reachable. The DBMS is selected from the DSN's scheme:
 //
-//   - "postgres://" or "postgresql://" for PostgreSQL, e.g.
-//     "postgres://user:pass@localhost:5432/dbname".
-//   - "sqlite://" or "sqlite3://" for SQLite; the remainder of the DSN is
-//     passed through as the file path, e.g. "sqlite://:memory:" or
-//     "sqlite:///var/lib/gitlab-achievements/data.db", with the concurrency
-//     defaults in sqliteDSN added unless the DSN sets them itself.
-//   - "mysql://" for MySQL/MariaDB; the remainder of the DSN is passed
-//     through in the driver's native DSN format, e.g.
-//     "mysql://user:pass@tcp(localhost:3306)/dbname?parseTime=true".
-//   - "sqlserver://" for SQL Server, e.g.
-//     "sqlserver://user:pass@localhost:1433?database=dbname".
+//   - "postgres://" or "postgresql://" for PostgreSQL.
+//   - "sqlite://" or "sqlite3://" for SQLite; the remainder is the file path,
+//     with sqliteDefaults added unless the DSN sets them.
+//   - "mysql://" for MySQL/MariaDB; the remainder is the driver's native DSN.
+//   - "sqlserver://" for SQL Server.
 func Open(dsn string) (*gorm.DB, error) {
 	dialector, err := dialectorFor(dsn)
 	if err != nil {
@@ -46,14 +38,8 @@ func Open(dsn string) (*gorm.DB, error) {
 	return conn, nil
 }
 
-// dialectorFor picks the gorm dialector matching the DSN's scheme.
-//
-// Neither error quotes the DSN: it carries the database password, and it
-// would reach whoever reads the logs, on every restart of a process that
-// crash-loops on it. The scheme is only quoted once it looks like one, since
-// a scheme-less DSN that happens to contain "://" further on (a native
-// MySQL DSN with a URL in a parameter, say) would otherwise be cut at that
-// point and quoted credentials and all.
+// dialectorFor picks the gorm dialector matching the DSN's scheme. Errors
+// never quote the DSN, which may carry a password.
 func dialectorFor(dsn string) (gorm.Dialector, error) {
 	scheme, rest, ok := strings.Cut(dsn, "://")
 	if !ok || !isScheme(scheme) {
@@ -84,26 +70,12 @@ func isScheme(s string) bool {
 		strings.Trim(s, letters+"0123456789+-.") == ""
 }
 
-// sqliteDefaults are the connection settings every SQLite database is opened
-// with unless its DSN already names them.
+// sqliteDefaults are the settings every SQLite database is opened with
+// unless its DSN already names them: a longer busy_timeout, immediate
+// transactions (_txlock=immediate) and WAL journaling.
 //
-// SQLite allows one writer at a time, and this app always has several: the
-// webhook queue's workers, the backfill, the reconciliation sweeps. Without
-// these, contention surfaces as SQLITE_BUSY rather than as a wait.
-//
-//   - busy_timeout makes a connection wait longer for the write lock than
-//     the driver's own 5 second default before failing.
-//   - _txlock=immediate takes the write lock when a transaction begins. A
-//     deferred transaction that reads and then writes has to upgrade its
-//     lock part way through, and SQLite answers a contended upgrade with an
-//     immediate SQLITE_BUSY that busy_timeout does not cover, so without it
-//     the timeout alone barely helps.
-//   - WAL lets readers proceed while a writer holds the lock, which keeps
-//     the read API answering during a backfill.
-//
-// The driver stops reading the query at _time_format, so a DSN that sets
-// _time_format silently loses _txlock. Such a DSN has to set _txlock itself
-// and live with the driver ignoring it, or drop _time_format.
+// The driver stops parsing the query at _time_format, so a DSN setting
+// _time_format loses _txlock.
 //
 // pragmaParam is the DSN parameter the SQLite driver runs as a PRAGMA.
 const pragmaParam = "_pragma"
@@ -119,12 +91,8 @@ var sqliteDefaults = []struct {
 	{param: "_txlock", name: "_txlock", value: "immediate"},
 }
 
-// sqliteDSN adds sqliteDefaults to a SQLite DSN, leaving any the operator
-// set explicitly as they are.
-//
-// The query is edited as text rather than re-encoded through url.Values,
-// because the driver reads pragma values like "busy_timeout(10000)"
-// verbatim and an escaped parenthesis would not survive the round trip.
+// sqliteDSN adds sqliteDefaults to a SQLite DSN, keeping any the DSN sets.
+// The query is edited as text so pragma values are not escaped.
 func sqliteDSN(dsn string) string {
 	path, rawQuery, _ := strings.Cut(dsn, "?")
 
@@ -178,8 +146,7 @@ func sqliteSettingPresent(query url.Values, param, name string) bool {
 }
 
 // Migrate brings the database schema up to date with the models defined in
-// this package, creating or altering tables, indexes, and constraints as
-// needed. It is safe to call on every startup.
+// this package. It is safe to call on every startup.
 func Migrate(conn *gorm.DB) error {
 	err := conn.AutoMigrate(
 		&User{},
@@ -209,19 +176,9 @@ func Migrate(conn *gorm.DB) error {
 // utcSuffix is how the SQLite driver ends a UTC time it writes.
 const utcSuffix = "+00:00"
 
-// normalizeAwardTimes rewrites every award time SQLite holds in an offset
-// other than UTC, in UTC.
-//
-// SQLite has no time type: the driver stores a time as text carrying its
-// offset, and comparisons on the column compare that text. Awards used to
-// be dated in whatever zone the event arrived in, so a row written at
-// 20:41+02:00 sorted after 19:00+00:00 although it happened earlier, and
-// the period leaderboards miscounted at the edge of their window. The
-// engine now writes UTC; this brings older rows in line. It only touches
-// rows still off UTC, so after the first start it finds nothing to do.
-//
-// The other DBMSs store an instant and compare instants, so there is
-// nothing to fix on them.
+// normalizeAwardTimes rewrites SQLite award times stored with a non-UTC
+// offset in UTC. SQLite compares times as text, so mixed offsets sort
+// incorrectly. Other DBMSs need no normalization.
 func normalizeAwardTimes(conn *gorm.DB) error {
 	if conn.Name() != "sqlite" {
 		return nil
@@ -239,9 +196,10 @@ func normalizeAwardTimes(conn *gorm.DB) error {
 	}
 
 	err = conn.Transaction(func(txn *gorm.DB) error {
-		for _, award := range awards {
-			// UpdateColumn, not Update: rewriting how a time is spelled is
-			// not a change to the award, so updated_at stays as it was.
+		for i := range awards {
+			award := &awards[i]
+
+			// UpdateColumn keeps updated_at unchanged.
 			updateErr := txn.Model(&Award{}).Where("id = ?", award.ID).UpdateColumn("awarded_at", award.AwardedAt.UTC()).Error
 			if updateErr != nil {
 				return fmt.Errorf("failed to normalize award %d's time: %w", award.ID, updateErr)
@@ -258,11 +216,7 @@ func normalizeAwardTimes(conn *gorm.DB) error {
 }
 
 // Participating narrows a query on users to those taking part in
-// achievements, leaving out everyone with an ExcludedReason (see the
-// exclusion package). Use it as a scope, conn.Scopes(db.Participating), or
-// call it directly on a query built as a subquery. The column is qualified
-// with the table so the scope also works on queries that join users to
-// other tables.
+// achievements (empty excluded_reason). It can be used as a scope.
 func Participating(query *gorm.DB) *gorm.DB {
 	return query.Where("users.excluded_reason = ?", "")
 }

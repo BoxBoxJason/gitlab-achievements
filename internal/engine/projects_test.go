@@ -13,8 +13,8 @@ import (
 
 // projectEvent is a commit by alice in projectID, keyed on n so that each
 // call is a distinct event.
-func projectEvent(n int, projectID int64) activity.Event {
-	return activity.Event{
+func projectEvent(n int, projectID int64) *activity.Event {
+	return &activity.Event{
 		OccurredAt:    time.Date(2024, time.May, 3, 10, n, 0, 0, time.UTC),
 		Kind:          activity.KindCommit,
 		DedupKey:      fmt.Sprintf("push:%d:%d:commit", projectID, n),
@@ -25,7 +25,7 @@ func projectEvent(n int, projectID int64) activity.Event {
 	}
 }
 
-func process(t *testing.T, eng *Engine, events ...activity.Event) {
+func process(t *testing.T, eng *Engine, events ...*activity.Event) {
 	t.Helper()
 
 	for _, event := range events {
@@ -36,6 +36,8 @@ func process(t *testing.T, eng *Engine, events ...activity.Event) {
 }
 
 func TestProcess_CountsDistinctProjects(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	eng := New(conn)
 
@@ -48,6 +50,8 @@ func TestProcess_CountsDistinctProjects(t *testing.T) {
 }
 
 func TestProcess_AwardsProjectTiers(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaProjectsContributed, tier{threshold: 1, exp: 1}, tier{threshold: 2, exp: 3})
 
@@ -59,18 +63,18 @@ func TestProcess_AwardsProjectTiers(t *testing.T) {
 	}
 }
 
-// A repeat counts nothing again, but the project it happened in is still
-// news to a set that has never heard of it. That is what lets a forced
-// backfill fill the set in on an instance walked before it existed.
+// TestProcess_ARepeatFillsInAProjectTheSetLacks checks that an
+// already-processed event still adds its project to the project set.
 func TestProcess_ARepeatFillsInAProjectTheSetLacks(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	eng := New(conn)
 
 	first := projectEvent(1, 7)
 	process(t, eng, first)
 
-	// The state an instance upgraded from before the set existed is in:
-	// the event is in the processed log, the project is not in the set.
+	// The event is in the processed log, but its project is not in the set.
 	if err := conn.Where("1 = 1").Delete(&appdb.ActivityProject{}).Error; err != nil {
 		t.Fatalf("failed to clear the project set: %v", err)
 	}
@@ -91,6 +95,8 @@ func TestProcess_ARepeatFillsInAProjectTheSetLacks(t *testing.T) {
 }
 
 func TestProcess_ARepeatAddsNothingForAnExcludedUser(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	eng := New(conn)
 
@@ -111,7 +117,7 @@ func TestProcess_ARepeatAddsNothingForAnExcludedUser(t *testing.T) {
 	process(t, eng, first)
 
 	var count int64
-	if err := conn.Model(&appdb.ActivityProject{}).Count(&count).Error; err != nil {
+	if err = conn.Model(&appdb.ActivityProject{}).Count(&count).Error; err != nil {
 		t.Fatalf("failed to count projects: %v", err)
 	}
 

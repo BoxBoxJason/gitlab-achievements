@@ -13,23 +13,10 @@ import (
 )
 
 // ReconcileAchievements makes GitLab's achievements in namespaceFullPath
-// match the catalog, and the local database match both.
-//
-// Every catalog entry ends the pass bound to exactly one GitLab
-// achievement, whichever way it has to get there: adopted from what GitLab
-// already holds under the entry's name, created, recreated when the one the
-// database recorded has since been deleted, or updated in place when its
-// Name/Description/avatar have drifted from the catalog.
-//
-// This is what both bootstrap and the periodic sweep run, so a first
-// install and an hourly re-check are the same code path with the same
-// outcome. It is safe against a namespace this app has already populated,
-// and against a database that knows nothing about one.
-//
-// GitLab's current state is read with a single ListAchievements call over
-// namespaceFullPath rather than one probe per catalog entry, so cost stays
-// roughly constant as the catalog grows instead of scaling with entry
-// count.
+// match the catalog, and the local database match both. Every entry ends
+// bound to one GitLab achievement: adopted by name, created, recreated, or
+// updated in place. GitLab's state is read with one listing of the
+// namespace.
 func ReconcileAchievements(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, namespaceFullPath string, entries []catalog.Entry) (AchievementsReport, error) {
 	var report AchievementsReport
 
@@ -38,7 +25,9 @@ func ReconcileAchievements(ctx context.Context, write achievementWriter, conn *g
 		return report, err
 	}
 
-	for _, entry := range entries {
+	for i := range entries {
+		entry := &entries[i]
+
 		entryErr := reconcileEntry(ctx, write, conn, namespaceID, live, entry, &report)
 		if entryErr != nil {
 			return report, entryErr
@@ -49,10 +38,8 @@ func ReconcileAchievements(ctx context.Context, write achievementWriter, conn *g
 }
 
 // reconcileEntry reconciles a single catalog entry, tallying the outcome
-// into report. Which of the two halves below it takes turns on whether the
-// database already has a row for the entry, since that row is the only
-// place the entry's GitLab achievement ID is ever recorded.
-func reconcileEntry(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, live liveAchievements, entry catalog.Entry, report *AchievementsReport) error {
+// into report.
+func reconcileEntry(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, live liveAchievements, entry *catalog.Entry, report *AchievementsReport) error {
 	var existing db.AchievementDefinition
 
 	lookupErr := conn.Where("criteria_key = ? AND tier = ?", entry.CriteriaKey, entry.Tier).First(&existing).Error
@@ -67,17 +54,10 @@ func reconcileEntry(ctx context.Context, write achievementWriter, conn *gorm.DB,
 	}
 }
 
-// claimAchievement gives entry a GitLab achievement when the database holds
-// no row for it, and writes the row recording which one.
-//
-// GitLab already holding an achievement under the entry's name is not a
-// conflict, it is this app's own earlier work seen from a database that has
-// lost sight of it: a store rebuilt from nothing, restored from a backup
-// older than the achievements it describes, or one whose row was deleted by
-// hand. Creating a second achievement is not an option there anyway, since
-// GitLab rejects a duplicate name outright, so the one already there is
-// adopted and pulled in line with the catalog instead.
-func claimAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, live liveAchievements, existing *db.AchievementDefinition, entry catalog.Entry, report *AchievementsReport) error {
+// claimAchievement gives entry a GitLab achievement when the database has
+// no row for it, adopting one GitLab already holds under the entry's name
+// or creating one.
+func claimAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, live liveAchievements, existing *db.AchievementDefinition, entry *catalog.Entry, report *AchievementsReport) error {
 	adoptable, held := live.byName[entry.Name]
 	if !held {
 		err := createAchievement(ctx, write, conn, namespaceID, entry)
@@ -100,17 +80,10 @@ func claimAchievement(ctx context.Context, write achievementWriter, conn *gorm.D
 	return nil
 }
 
-// resyncAchievement brings the achievement an existing row already points
-// at back in line with entry.
-//
-// The row's recorded achievement being gone from GitLab does not
-// necessarily mean it has to be made again: a namespace still holding one
-// under the entry's name has an achievement whose ID this row has simply
-// lost track of, which is what a database restored from a backup taken
-// before the achievements were last recreated looks like. Adopting it keeps
-// every award already hanging off it, where recreating would strand them,
-// and would fail on the duplicate name before it got that far.
-func resyncAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, live liveAchievements, existing *db.AchievementDefinition, entry catalog.Entry, report *AchievementsReport) error {
+// resyncAchievement brings the achievement an existing row points at in
+// line with entry. When it is gone from GitLab, one held under the entry's
+// name is adopted, or a new one is created.
+func resyncAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, live liveAchievements, existing *db.AchievementDefinition, entry *catalog.Entry, report *AchievementsReport) error {
 	recorded, stillExists := live.byID[existing.GitLabAchievementID]
 	if stillExists {
 		changed, err := reconcileAchievement(ctx, write, conn, recorded, existing, entry)
@@ -149,29 +122,17 @@ func resyncAchievement(ctx context.Context, write achievementWriter, conn *gorm.
 	return nil
 }
 
-// adoptAchievement binds existing to the achievement GitLab already holds
-// for entry, then reconciles it, so an adopted achievement whose
-// description or avatar has drifted from the catalog is pushed back in line
-// in the same pass rather than left for the next one.
-//
-// existing is either a zero-valued row about to be inserted or one whose
-// recorded ID went stale; conn.Save covers both, inserting when the row
-// carries no primary key yet and updating in place otherwise. Either way
-// the fields GitLab owns are filled from live rather than from entry,
-// because the row records what GitLab actually holds, and the difference
-// between the two is exactly what the reconciliation below has to still be
-// able to see in order to push it.
-func adoptAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, live *gitlab.Achievement, existing *db.AchievementDefinition, entry catalog.Entry) error {
+// adoptAchievement binds existing to the achievement GitLab holds for
+// entry, recording live's fields, then reconciles it. existing is either a
+// new row or one with a stale ID.
+func adoptAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, live *gitlab.Achievement, existing *db.AchievementDefinition, entry *catalog.Entry) error {
 	description := ""
 	if live.Description != nil {
 		description = *live.Description
 	}
 
-	// An avatar can only be seen as present or absent, never compared
-	// against the catalog's image, so an achievement GitLab already shows
-	// one for is taken to be showing the entry's. One with no avatar
-	// records no key, which is what makes an entry that expects an avatar
-	// read as drifted and get one uploaded.
+	// A live avatar is assumed to be the entry's; without one no key is
+	// recorded, so the avatar reads as drifted.
 	avatarKey := ""
 
 	if live.AvatarURL != nil {
@@ -211,16 +172,11 @@ type liveAchievements struct {
 	// byID answers "is the achievement this row recorded still there, and
 	// what does it say now".
 	byID map[int64]*gitlab.Achievement
-	// byName answers "has this entry got an achievement already, whatever
-	// the database believes". Names are matched exactly: GitLab holds a
-	// namespace's achievement names unique, and the ones in this namespace
-	// are this app's own, written from the same catalog.
+	// byName maps achievement names to GitLab's achievements.
 	byName map[string]*gitlab.Achievement
 }
 
-// listAchievements fetches every achievement GitLab currently has recorded
-// for namespaceFullPath, so each catalog entry can be matched against them
-// in O(1) instead of one probe request per entry.
+// listAchievements fetches every achievement in namespaceFullPath.
 func listAchievements(ctx context.Context, write achievementWriter, namespaceFullPath string) (liveAchievements, error) {
 	live := liveAchievements{
 		byID:   make(map[int64]*gitlab.Achievement),
@@ -239,14 +195,15 @@ func listAchievements(ctx context.Context, write achievementWriter, namespaceFul
 	return live, nil
 }
 
-// recreateAchievement creates a brand-new GitLab achievement for entry and
-// overwrites existing's row in place with the new ID, rather than inserting
-// a duplicate row.
-func recreateAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, existing *db.AchievementDefinition, entry catalog.Entry) error {
-	avatar, avatarKey, err := avatarUpload(entry)
+// recreateAchievement creates a new GitLab achievement for entry and
+// updates existing's row with the new ID.
+func recreateAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, existing *db.AchievementDefinition, entry *catalog.Entry) error {
+	file, err := avatarUpload(entry)
 	if err != nil {
 		return err
 	}
+
+	avatar, avatarKey := file.upload, file.key
 
 	achievement, err := write.CreateAchievement(namespaceID, &gitlab.CreateAchievementOptions{
 		Name:        &entry.Name,

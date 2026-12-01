@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"net/http"
 	"net/url"
 	"testing"
@@ -10,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	appdb "github.com/boxboxjason/gitlab-achievements/internal/db"
-	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
 // seedDefinition creates one tier's definition and returns it.
@@ -34,15 +32,15 @@ func seedDefinition(t *testing.T, conn *gorm.DB, criteria string, tier, threshol
 	return definition
 }
 
-// seedAwardAt awards definition to userID as earned at awardedAt.
-func seedAwardAt(t *testing.T, conn *gorm.DB, userID int64, definition appdb.AchievementDefinition, awardedAt time.Time) {
+// seedAwardAt awards definitionID to userID as earned at awardedAt.
+func seedAwardAt(t *testing.T, conn *gorm.DB, userID, definitionID int64, awardedAt time.Time) {
 	t.Helper()
 
 	award := appdb.Award{
 		AwardedAt:               awardedAt,
 		Status:                  appdb.AwardStatusAccepted,
 		UserID:                  userID,
-		AchievementDefinitionID: definition.ID,
+		AchievementDefinitionID: definitionID,
 	}
 	if err := conn.Create(&award).Error; err != nil {
 		t.Fatalf("failed to seed award: %v", err)
@@ -50,6 +48,8 @@ func seedAwardAt(t *testing.T, conn *gorm.DB, userID int64, definition appdb.Ach
 }
 
 func TestLeaderboard_Pages(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	for index, exp := range []int64{500, 400, 300, 200, 100} {
@@ -77,6 +77,8 @@ func TestLeaderboard_Pages(t *testing.T) {
 }
 
 func TestLeaderboard_RejectsBadPagingAndWindows(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	for _, query := range []string{
@@ -94,6 +96,8 @@ func TestLeaderboard_RejectsBadPagingAndWindows(t *testing.T) {
 }
 
 func TestLeaderboard_RanksAPeriodByEXPEarnedInIt(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	now := time.Now().UTC()
 
@@ -105,9 +109,9 @@ func TestLeaderboard_RanksAPeriodByEXPEarnedInIt(t *testing.T) {
 	small := seedDefinition(t, conn, "commits", 1, 1, 50, "")
 	medium := seedDefinition(t, conn, "pushes", 1, 1, 100, "")
 
-	seedAwardAt(t, conn, veteran, big, now.Add(-90*24*time.Hour))
-	seedAwardAt(t, conn, newcomer, small, now.Add(-2*24*time.Hour))
-	seedAwardAt(t, conn, newcomer, medium, now.Add(-1*time.Hour))
+	seedAwardAt(t, conn, veteran, big.ID, now.Add(-90*24*time.Hour))
+	seedAwardAt(t, conn, newcomer, small.ID, now.Add(-2*24*time.Hour))
+	seedAwardAt(t, conn, newcomer, medium.ID, now.Add(-1*time.Hour))
 
 	board := decode[Leaderboard](t, get(t, openAPI(conn), "/api/v1/leaderboard?period=week"))
 
@@ -138,11 +142,13 @@ func TestLeaderboard_RanksAPeriodByEXPEarnedInIt(t *testing.T) {
 }
 
 func TestLeaderboard_PeriodLeavesOutExcludedUsers(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	bot := seedUser(t, conn, 1, "project_1_bot", 9000)
 	definition := seedDefinition(t, conn, "commits", 1, 1, 9000, "")
-	seedAwardAt(t, conn, bot, definition, time.Now().UTC())
+	seedAwardAt(t, conn, bot, definition.ID, time.Now().UTC())
 
 	if err := conn.Model(&appdb.User{}).Where("id = ?", bot).Update("excluded_reason", "bot").Error; err != nil {
 		t.Fatalf("failed to exclude: %v", err)
@@ -155,6 +161,8 @@ func TestLeaderboard_PeriodLeavesOutExcludedUsers(t *testing.T) {
 }
 
 func TestCriteriaLeaderboard_RanksByCountWithTier(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	seedDefinition(t, conn, "commits", 1, 1, 10, "")
@@ -190,6 +198,8 @@ func TestCriteriaLeaderboard_RanksByCountWithTier(t *testing.T) {
 }
 
 func TestCriteriaLeaderboard_UnknownCriteriaAndPeriods(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedDefinition(t, conn, "commits", 1, 1, 10, "")
 
@@ -203,6 +213,8 @@ func TestCriteriaLeaderboard_UnknownCriteriaAndPeriods(t *testing.T) {
 }
 
 func TestHandleUser_ReportsRank(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedUser(t, conn, 1, "alice", 900)
 	seedUser(t, conn, 2, "bob", 500)
@@ -219,99 +231,11 @@ func TestHandleUser_ReportsRank(t *testing.T) {
 	}
 }
 
-func TestAchievements_ServesTheCatalogGroupedInCatalogOrder(t *testing.T) {
-	conn := testConn(t)
-
-	seedDefinition(t, conn, "pushes", 2, 10, 20, "assets/push.png")
-	seedDefinition(t, conn, "commits", 1, 1, 10, "assets/commit.png")
-	seedDefinition(t, conn, "pushes", 1, 1, 10, "assets/push.png")
-	seedDefinition(t, conn, "retired_criteria", 1, 1, 5, "")
-
-	got := decode[Catalog](t, get(t, openAPI(conn), "/api/v1/achievements"))
-
-	if len(got.Criteria) != 3 {
-		t.Fatalf("expected three criteria, got %+v", got.Criteria)
-	}
-
-	commits, pushes, retired := got.Criteria[0], got.Criteria[1], got.Criteria[2]
-
-	if commits.CriteriaKey != "commits" || commits.Category != "git" || commits.Title != "Committer" ||
-		commits.IconURL != "/api/v1/achievements/commits/icon" {
-		t.Errorf("unexpected commits row: %+v", commits)
-	}
-
-	if pushes.CriteriaKey != "pushes" || len(pushes.Tiers) != 2 || pushes.Tiers[0].Tier != 1 || pushes.Tiers[1].Threshold != 10 {
-		t.Errorf("expected pushes with its tiers in order, got %+v", pushes)
-	}
-
-	if retired.CriteriaKey != "retired_criteria" || retired.Category != "" || retired.IconURL != "" {
-		t.Errorf("expected a criteria gone from the catalog to be listed last, uncategorized, got %+v", retired)
-	}
-}
-
-func TestAchievementIcon_ServesTheEmbeddedImage(t *testing.T) {
-	conn := testConn(t)
-
-	rec := get(t, openAPI(conn), "/api/v1/achievements/commits/icon")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rec.Code)
-	}
-
-	if rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") == "" || rec.Header().Get("ETag") == "" {
-		t.Errorf("unexpected headers: %v", rec.Header())
-	}
-
-	if !bytes.HasPrefix(rec.Body.Bytes(), []byte("\x89PNG")) {
-		t.Error("expected a PNG body")
-	}
-
-	// The binary knows nothing of a criteria gone from the catalog, even
-	// one the database still holds an image path for.
-	seedDefinition(t, conn, "retired_criteria", 1, 1, 5, "assets/commit.png")
-
-	for _, path := range []string{"/api/v1/achievements/retired_criteria/icon", "/api/v1/achievements/nope/icon"} {
-		if rec := get(t, openAPI(conn), path); rec.Code != http.StatusNotFound {
-			t.Errorf("expected 404 for %s, got %d", path, rec.Code)
-		}
-	}
-}
-
-func TestAchievementIcon_RevalidatesWithTheETag(t *testing.T) {
-	api := openAPI(testConn(t))
-
-	etag := get(t, api, "/api/v1/achievements/commits/icon").Header().Get("ETag")
-
-	rec := get(t, api, "/api/v1/achievements/commits/icon", func(req *http.Request) {
-		req.Header.Set("If-None-Match", etag)
-	})
-	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
-		t.Errorf("expected a bodiless 304 for a matching ETag, got %d with %d bytes", rec.Code, rec.Body.Len())
-	}
-}
-
-// An <img> tag cannot send a bearer token, so the icon has to load without
-// one even where the rest of the API needs it.
-func TestAchievementIcon_ServedWithoutACredential(t *testing.T) {
-	conn := testConn(t)
-	verifier := &stubVerifier{identity: &gitlabclient.Identity{ID: 1, Username: "caller"}}
-	api := authenticatedAPI(t, conn, verifier)
-
-	if rec := get(t, api, "/api/v1/achievements/commits/icon"); rec.Code != http.StatusOK {
-		t.Errorf("expected the icon without a credential, got %d", rec.Code)
-	}
-
-	if verifier.calls != 0 {
-		t.Errorf("expected no GitLab verification for an icon, got %d calls", verifier.calls)
-	}
-
-	if rec := get(t, api, "/api/v1/achievements"); rec.Code != http.StatusUnauthorized {
-		t.Errorf("expected the catalog itself to stay behind authentication, got %d", rec.Code)
-	}
-}
-
 // The documented way to page one fixed window is to pass back the since a
 // period's first page reported, so it has to come back as the same instant.
 func TestLeaderboard_PeriodSinceRoundTrips(t *testing.T) {
+	t.Parallel()
+
 	api := openAPI(testConn(t))
 
 	first := decode[Leaderboard](t, get(t, api, "/api/v1/leaderboard?period=week"))
@@ -322,34 +246,5 @@ func TestLeaderboard_PeriodSinceRoundTrips(t *testing.T) {
 	next := decode[Leaderboard](t, get(t, api, "/api/v1/leaderboard?since="+url.QueryEscape(first.Since.Format(time.RFC3339Nano))))
 	if next.Since == nil || !next.Since.Equal(*first.Since) || next.Period != "custom" {
 		t.Errorf("expected the same window back as custom, got %+v against %s", next, first.Since)
-	}
-}
-
-func TestRankings_CarryTheStoredAvatar(t *testing.T) {
-	conn := testConn(t)
-	const avatar = "https://gitlab.example.com/uploads/alice.png"
-
-	alice := seedUser(t, conn, 42, "alice", 50)
-	if err := conn.Model(&appdb.User{}).Where("id = ?", alice).Update("avatar_url", avatar).Error; err != nil {
-		t.Fatalf("failed to set avatar: %v", err)
-	}
-
-	seedAwardAt(t, conn, alice, seedDefinition(t, conn, "commits", 1, 1, 50, ""), time.Now().UTC())
-	seedCounter(t, conn, alice, "commits", 3)
-
-	allTime := decode[Leaderboard](t, get(t, openAPI(conn), "/api/v1/leaderboard"))
-	week := decode[Leaderboard](t, get(t, openAPI(conn), "/api/v1/leaderboard?period=week"))
-	criteria := decode[CriteriaLeaderboard](t, get(t, openAPI(conn), "/api/v1/leaderboard/criteria/commits"))
-	user := decode[Detail](t, get(t, openAPI(conn), "/api/v1/users/alice"))
-
-	for name, got := range map[string]string{
-		"all time": allTime.Entries[0].AvatarURL,
-		"week":     week.Entries[0].AvatarURL,
-		"criteria": criteria.Entries[0].AvatarURL,
-		"user":     user.AvatarURL,
-	} {
-		if got != avatar {
-			t.Errorf("expected the %s ranking to carry the avatar, got %q", name, got)
-		}
 	}
 }

@@ -21,16 +21,11 @@ type Exclusions interface {
 	AllowsOptOut() bool
 	OptOut(ctx context.Context, gitlabUserID int64, username string) error
 	OptIn(ctx context.Context, gitlabUserID int64, username string) error
-	Status(ctx context.Context, gitlabUserID int64, username string) (exclusion.Reason, *time.Time, error)
+	Status(ctx context.Context, gitlabUserID int64, username string) (exclusion.Standing, error)
 }
 
-// OptOutStatus is the caller's own participation, as the opt-out endpoints
-// report it.
-//
-// Excluded and Reason are reported alongside OptedOut because a user can be
-// left out for reasons that are not theirs to change (an operator's list, a
-// bot account), and somebody wondering why they are not on the leaderboard
-// should learn that rather than be told only that they did not opt out.
+// OptOutStatus is the caller's participation: whether they opted out, and
+// whether and why they are excluded.
 type OptOutStatus struct {
 	OptedOutAt *time.Time `json:"opted_out_at"`
 	Reason     string     `json:"reason,omitempty"`
@@ -39,11 +34,9 @@ type OptOutStatus struct {
 	Allowed    bool       `json:"opt_out_allowed"`
 }
 
-// optOutRoutes registers the opt-out endpoints.
-//
-// GET reports, POST opts out, DELETE opts back in. Opting back in stays
-// available when opting out has been disabled, so somebody who opted out
-// before the operator turned it off is not stuck that way.
+// optOutRoutes registers the opt-out endpoints: GET reports, POST opts
+// out, DELETE opts back in. Opting back in is allowed when opting out is
+// disabled.
 func (a *API) optOutRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+OptOutPath, a.handleOptOutStatus)
 	mux.HandleFunc("POST "+OptOutPath, a.handleOptOut)
@@ -99,13 +92,8 @@ func (a *API) handleOptIn(resp http.ResponseWriter, req *http.Request) {
 	a.writeOptOutStatus(resp, req, identity)
 }
 
-// optOutCaller resolves who is asking, answering the request itself when
-// nobody can be.
-//
-// Without authentication there is no caller to act for, so the endpoints
-// report themselves unavailable rather than pretend: an operator wanting
-// opt-out on an unauthenticated deployment lists the user in
-// EXCLUDE_USERS instead.
+// optOutCaller returns the caller's identity, or answers the request
+// itself when opt-out is unavailable.
 func (a *API) optOutCaller(resp http.ResponseWriter, req *http.Request) (*gitlabclient.Identity, bool) {
 	if a.exclusions == nil {
 		writeError(resp, http.StatusNotFound, "opting out is not available on this instance")
@@ -125,23 +113,23 @@ func (a *API) optOutCaller(resp http.ResponseWriter, req *http.Request) (*gitlab
 
 // writeOptOutStatus answers with the caller's current participation.
 func (a *API) writeOptOutStatus(resp http.ResponseWriter, req *http.Request, identity *gitlabclient.Identity) {
-	reason, optedOutAt, err := a.exclusions.Status(req.Context(), identity.ID, identity.Username)
+	standing, err := a.exclusions.Status(req.Context(), identity.ID, identity.Username)
 	if err != nil {
 		a.fail(resp, req, err)
 
 		return
 	}
 
-	a.writeJSON(resp, participation(a.exclusions, reason, optedOutAt))
+	a.writeJSON(resp, participation(a.exclusions, &standing))
 }
 
 // participation describes a user's standing as the API reports it.
-func participation(exclusions Exclusions, reason exclusion.Reason, optedOutAt *time.Time) *OptOutStatus {
+func participation(exclusions Exclusions, standing *exclusion.Standing) *OptOutStatus {
 	return &OptOutStatus{
-		OptedOut:   optedOutAt != nil,
-		OptedOutAt: optedOutAt,
-		Excluded:   reason != exclusion.Included,
-		Reason:     string(reason),
+		OptedOut:   standing.OptedOutAt != nil,
+		OptedOutAt: standing.OptedOutAt,
+		Excluded:   standing.Reason != exclusion.Included,
+		Reason:     string(standing.Reason),
 		Allowed:    exclusions.AllowsOptOut(),
 	}
 }

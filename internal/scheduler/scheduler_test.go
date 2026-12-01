@@ -9,8 +9,10 @@ import (
 )
 
 func TestEvery_DoesNotFireImmediately(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 
 	var calls atomic.Int32
 
@@ -40,8 +42,10 @@ func TestEvery_DoesNotFireImmediately(t *testing.T) {
 }
 
 func TestEvery_FiresOnEachTick(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 
 	var calls atomic.Int32
 
@@ -71,8 +75,10 @@ func TestEvery_FiresOnEachTick(t *testing.T) {
 }
 
 func TestEvery_ReportsErrorsWithoutStopping(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 
 	var errCalls atomic.Int32
 
@@ -107,6 +113,8 @@ func TestEvery_ReportsErrorsWithoutStopping(t *testing.T) {
 }
 
 func TestEvery_StopsPromptlyOnCancellation(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan struct{})

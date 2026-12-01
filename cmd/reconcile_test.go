@@ -21,7 +21,7 @@ func testConn(t *testing.T) *gorm.DB {
 		t.Fatalf("failed to open in-memory test database: %v", err)
 	}
 
-	if err := appdb.Migrate(conn); err != nil {
+	if err = appdb.Migrate(conn); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
 	}
 
@@ -29,6 +29,8 @@ func testConn(t *testing.T) *gorm.DB {
 }
 
 func TestBuildRootCmd_BindsReconcileFlags(t *testing.T) {
+	t.Parallel()
+
 	cfg := &config.Config{}
 	rootCmd := buildRootCmd(cfg)
 
@@ -47,6 +49,8 @@ func TestBuildRootCmd_BindsReconcileFlags(t *testing.T) {
 }
 
 func TestBuildRootCmd_ReconcileSubcommandSharesTheServerFlags(t *testing.T) {
+	t.Parallel()
+
 	cfg := &config.Config{}
 	rootCmd := buildRootCmd(cfg)
 
@@ -76,6 +80,8 @@ func TestBuildRootCmd_ReconcileSubcommandSharesTheServerFlags(t *testing.T) {
 }
 
 func TestRunReconcile_InvalidConfig(t *testing.T) {
+	t.Parallel()
+
 	err := runReconcile(&config.Config{})
 	if err == nil {
 		t.Fatal("expected an error for an empty config, got nil")
@@ -90,6 +96,8 @@ func TestRunReconcile_InvalidConfig(t *testing.T) {
 // should say so, rather than read the whole instance and award nothing
 // because there are no definitions to award against.
 func TestRequireBootstrapped(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	err := requireBootstrapped(conn)
@@ -100,11 +108,11 @@ func TestRequireBootstrapped(t *testing.T) {
 	definition := appdb.AchievementDefinition{
 		GitLabAchievementID: 1, CriteriaKey: "commits", Name: "Committer I", Tier: 1, Threshold: 10,
 	}
-	if err := conn.Create(&definition).Error; err != nil {
+	if err = conn.Create(&definition).Error; err != nil {
 		t.Fatalf("failed to seed an achievement definition: %v", err)
 	}
 
-	if err := requireBootstrapped(conn); err != nil {
+	if err = requireBootstrapped(conn); err != nil {
 		t.Errorf("expected a bootstrapped database to pass, got: %v", err)
 	}
 }
@@ -113,6 +121,8 @@ func TestRequireBootstrapped(t *testing.T) {
 // picture, so it waits for the historical walk to have produced one rather
 // than putting a second instance-wide read sweep alongside the cold start.
 func TestHistoryWalked(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	walked, err := historyWalked(conn)
@@ -125,7 +135,7 @@ func TestHistoryWalked(t *testing.T) {
 	}
 
 	state := appdb.SyncState{Key: "backfill:completed_at", Value: time.Now().UTC().Format(time.RFC3339)}
-	if err := conn.Create(&state).Error; err != nil {
+	if err = conn.Create(&state).Error; err != nil {
 		t.Fatalf("failed to seed the backfill watermark: %v", err)
 	}
 
@@ -160,11 +170,11 @@ func TestEnvDurationOrDefault(t *testing.T) {
 	}
 }
 
-// The ticker's phase is the process's start time, so waiting a full
-// interval for the first pass means a deployment restarted more often than
-// the interval never reconciles at all — silently, since a pass that never
-// runs logs nothing.
+// TestStartupDelay checks that the first pass starts before a full interval
+// has passed.
 func TestStartupDelay(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		interval time.Duration
@@ -184,6 +194,8 @@ func TestStartupDelay(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := startupDelay(tc.interval); got != tc.want {
 				t.Errorf("expected %v, got %v", tc.want, got)
 			}
@@ -199,6 +211,8 @@ func TestStartupDelay(t *testing.T) {
 }
 
 func TestSleepOrDone(t *testing.T) {
+	t.Parallel()
+
 	if !sleepOrDone(t.Context(), time.Millisecond) {
 		t.Error("expected an elapsed wait to report so")
 	}

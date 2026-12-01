@@ -7,12 +7,6 @@ import (
 
 // boolFlags reports every *bool field on a hook options struct and whether
 // each was set.
-//
-// The *bool fields are exactly the toggles: every event type GitLab offers
-// on that hook, plus SSL verification. Everything else on these structs is a
-// string or a slice (name, URL, token, branch filters, custom headers), so
-// this picks out what "is it enabled" applies to without naming the fields
-// one by one, which is the enumeration that drifts in the first place.
 func boolFlags(t *testing.T, options any) map[string]*bool {
 	t.Helper()
 
@@ -23,11 +17,11 @@ func boolFlags(t *testing.T, options any) map[string]*bool {
 
 	for i := range typ.NumField() {
 		field := typ.Field(i)
-		if field.Type.Kind() != reflect.Ptr || field.Type.Elem().Kind() != reflect.Bool {
+		if field.Type.Kind() != reflect.Pointer || field.Type.Elem().Kind() != reflect.Bool {
 			continue
 		}
 
-		flag, _ := value.Field(i).Interface().(*bool)
+		flag, _ := reflect.TypeAssert[*bool](value.Field(i))
 		flags[field.Name] = flag
 	}
 
@@ -49,10 +43,9 @@ func hookOptionSets(t *testing.T) map[string][2]any {
 }
 
 func TestHookOptions_EnableEveryFlagTheAPIOffers(t *testing.T) {
-	// An unset flag is not "off", it is "unspecified", and what GitLab
-	// defaults it to isn't something to rely on. This also fails the moment
-	// GitLab adds an event type, which is the reminder to decide about it
-	// rather than silently not receive it.
+	t.Parallel()
+
+	// Every flag must be set explicitly.
 	for name, pair := range hookOptionSets(t) {
 		for i, options := range pair {
 			form := "add"
@@ -76,6 +69,8 @@ func TestHookOptions_EnableEveryFlagTheAPIOffers(t *testing.T) {
 }
 
 func TestHookOptions_AddAndEditAgree(t *testing.T) {
+	t.Parallel()
+
 	// The failure this guards against is updating one of the four option
 	// builders and not its counterpart, which would leave newly registered
 	// hooks and healed ones subscribed to different things.
@@ -98,6 +93,8 @@ func TestHookOptions_AddAndEditAgree(t *testing.T) {
 }
 
 func TestHookOptions_CarryTheURLNameAndSecret(t *testing.T) {
+	t.Parallel()
+
 	const url, secret = "https://achievements.example.com/webhooks/gitlab", "s3cr3t"
 
 	add := addGroupHookOptions(url, secret)
@@ -115,6 +112,8 @@ func TestHookOptions_CarryTheURLNameAndSecret(t *testing.T) {
 // on this app's hook is a hook manager writing deliveries that authenticate
 // as GitLab's. The heal must clear it, which an omitted field would not.
 func TestHookOptions_EditsClearTheCustomWebhookTemplate(t *testing.T) {
+	t.Parallel()
+
 	const url, secret = "https://achievements.example.com/webhooks/gitlab", "s3cr3t"
 
 	group := editGroupHookOptions(url, secret)
@@ -129,10 +128,9 @@ func TestHookOptions_EditsClearTheCustomWebhookTemplate(t *testing.T) {
 }
 
 func TestHookOptions_GroupHooksCoverTheEventsOnlyTheyHave(t *testing.T) {
-	// Group and project hooks aren't expected to have identical flag sets:
-	// these three describe things that happen to a group's contents and have
-	// no project-level equivalent. Naming them keeps a future reader from
-	// "fixing" the asymmetry.
+	t.Parallel()
+
+	// These group-only events have no project-level equivalent.
 	group := boolFlags(t, addGroupHookOptions("https://example.com", "s"))
 
 	for _, field := range []string{"ProjectEvents", "SubGroupEvents", "MemberEvents"} {

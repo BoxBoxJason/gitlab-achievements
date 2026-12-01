@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -12,19 +13,14 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
-// TestLiveAwardDelivery runs the award delivery path against a real GitLab
-// instance, which is the only place several of its assumptions can actually
-// be checked: that awarding is not idempotent, that awards land unaccepted,
-// that an award can be revoked by the token that made it, and that hidden
-// awards are listed back to that token. A fake can be made to agree with
-// any of those; GitLab is what decides.
-//
-// It skips unless LIVE_GITLAB_URL and LIVE_GITLAB_TOKEN name a throwaway
-// instance and an admin token on it. The run leaves a group, a user and
-// four achievements behind, so point it at an instance you can discard.
-// See docs/content/docs/achievements-api-behavior.md for what it was written from, and
-// for how to bring such an instance up.
+// TestLiveAwardDelivery runs award delivery against a real GitLab instance.
+// It is skipped unless LIVE_GITLAB_URL and LIVE_GITLAB_TOKEN name a
+// throwaway instance and an admin token on it, and leaves a group, a user
+// and four achievements behind. See
+// docs/content/docs/achievements-api-behavior.md.
 func TestLiveAwardDelivery(t *testing.T) {
+	t.Parallel()
+
 	baseURL := os.Getenv("LIVE_GITLAB_URL")
 	token := os.Getenv("LIVE_GITLAB_TOKEN")
 	if baseURL == "" || token == "" {
@@ -41,21 +37,21 @@ func TestLiveAwardDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stamp := fmt.Sprintf("%d", time.Now().Unix())
+	stamp := strconv.FormatInt(time.Now().Unix(), 10)
 
 	group, _, err := raw.Groups.CreateGroup(&gitlab.CreateGroupOptions{
-		Name: gitlab.Ptr("ns" + stamp), Path: gitlab.Ptr("ns" + stamp),
+		Name: new("ns" + stamp), Path: new("ns" + stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	glUser, _, err := raw.Users.CreateUser(&gitlab.CreateUserOptions{
-		Email:            gitlab.Ptr("live" + stamp + "@example.com"),
-		Username:         gitlab.Ptr("live" + stamp),
-		Name:             gitlab.Ptr("Live " + stamp),
-		Password:         gitlab.Ptr("qR7mVx2nZt9wLc4B"),
-		SkipConfirmation: gitlab.Ptr(true),
+		Email:            new("live" + stamp + "@example.com"),
+		Username:         new("live" + stamp),
+		Name:             new("Live " + stamp),
+		Password:         new("qR7mVx2nZt9wLc4B"),
+		SkipConfirmation: new(true),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -63,8 +59,8 @@ func TestLiveAwardDelivery(t *testing.T) {
 
 	conn := testConn(t)
 
-	user := appdb.User{Username: glUser.Username, GitLabUserID: int64(glUser.ID)}
-	if err := conn.Create(&user).Error; err != nil {
+	user := appdb.User{Username: glUser.Username, GitLabUserID: glUser.ID}
+	if err = conn.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,8 +70,8 @@ func TestLiveAwardDelivery(t *testing.T) {
 	for tier := int64(1); tier <= 4; tier++ {
 		name := fmt.Sprintf("Live Committer %d (%s)", tier, stamp)
 
-		achievement, achErr := write.CreateAchievement(int64(group.ID), &gitlab.CreateAchievementOptions{
-			Name: &name, Description: gitlab.Ptr("live probe"),
+		achievement, achErr := write.CreateAchievement(group.ID, &gitlab.CreateAchievementOptions{
+			Name: &name, Description: new("live probe"),
 		})
 		if achErr != nil {
 			t.Fatal(achErr)
@@ -88,7 +84,7 @@ func TestLiveAwardDelivery(t *testing.T) {
 			Name:                name,
 			Threshold:           tier * 10,
 		}
-		if err := conn.Create(&def).Error; err != nil {
+		if err = conn.Create(&def).Error; err != nil {
 			t.Fatal(err)
 		}
 
@@ -114,20 +110,18 @@ func TestLiveAwardDelivery(t *testing.T) {
 		return held
 	}
 
-	award := func(def appdb.AchievementDefinition) appdb.Award {
+	award := func(definitionID int64) {
 		t.Helper()
 
-		row := appdb.Award{UserID: user.ID, AchievementDefinitionID: def.ID, Status: appdb.AwardStatusPending}
-		if err := conn.Create(&row).Error; err != nil {
+		row := appdb.Award{UserID: user.ID, AchievementDefinitionID: definitionID, Status: appdb.AwardStatusPending}
+		if err = conn.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
-
-		return row
 	}
 
 	// Pass 1: three tiers reached at once, as a backfill would produce.
 	for _, def := range defs[:3] {
-		award(def)
+		award(def.ID)
 	}
 
 	report, err := ReconcileAwards(t.Context(), write, conn)
@@ -163,7 +157,7 @@ func TestLiveAwardDelivery(t *testing.T) {
 	}
 
 	// Pass 3: promotion to tier 4 withdraws tier 3.
-	award(defs[3])
+	award(defs[3].ID)
 
 	report, err = ReconcileAwards(t.Context(), write, conn)
 	if err != nil {
@@ -183,9 +177,10 @@ func TestLiveAwardDelivery(t *testing.T) {
 
 	// Pass 4: a delivered award whose ID this app lost must be adopted, not
 	// awarded a second time.
-	if err := conn.Model(&appdb.Award{}).
+	err = conn.Model(&appdb.Award{}).
 		Where("achievement_definition_id = ?", defs[3].ID).
-		Update("git_lab_user_achievement_id", 0).Error; err != nil {
+		Update("git_lab_user_achievement_id", 0).Error
+	if err != nil {
 		t.Fatal(err)
 	}
 

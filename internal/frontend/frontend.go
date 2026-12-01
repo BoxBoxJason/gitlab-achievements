@@ -1,19 +1,9 @@
-// Package frontend serves a static web frontend (a rankings page, say) from
-// the same origin as the API.
+// Package frontend serves a built single-page web frontend from the same
+// origin as the API.
 //
-// Same origin is the point. The session cookie is SameSite=Lax and
-// HttpOnly, so a page served from here can call the API with it and
-// nothing more: no CORS configuration, no credentials crossing origins,
-// and the cross-origin forgery checks on the API's state-changing routes
-// keep working as they are. A frontend on another origin would need all of
-// that loosened.
-//
-// The frontend is any tree of built static files with an index.html at its
-// root, as single-page-app toolchains produce: the one compiled into the
-// binary (see the web package), or a directory an operator points
-// FRONTEND_DIR at. Paths that name no file and look like client-side routes
-// (no file extension) are answered with index.html, so a deep link like
-// /users/alice reaches the app's own router instead of a 404.
+// The frontend is a tree of static files with an index.html at its root.
+// Paths that name no file and look like client-side routes are answered
+// with index.html.
 package frontend
 
 import (
@@ -29,25 +19,17 @@ import (
 // indexFile is the page every client-side route is answered with.
 const indexFile = "index.html"
 
-// Options tunes how a frontend is served. The zero value assumes nothing
-// about the build.
+// Options tunes how a frontend is served.
 type Options struct {
 	// ContentSecurityPolicy is sent with every response when set.
 	ContentSecurityPolicy string
-	// ImmutableDir names a top-level directory whose files are named by
-	// content hash, so they are cached for good instead of revalidated.
-	// That matters for an embedded build in particular, whose files carry
-	// no modification time to revalidate against.
+	// ImmutableDir names a top-level directory of content-hashed files,
+	// served with an immutable Cache-Control.
 	ImmutableDir string
 }
 
-// Handler serves the frontend built into dir, under opts.
-//
-// The directory is opened as an os.Root rather than walked with os.DirFS,
-// which follows symlinks wherever they lead: a link in the build pointing
-// outside it (a stray one from the toolchain, or one somebody planted)
-// would otherwise serve whatever it points at. Through a root, a path that
-// escapes the directory fails to open, and is a 404.
+// Handler serves the frontend built into dir. The directory is opened as an
+// os.Root, so paths escaping it are not served.
 func Handler(dir string, opts Options) (http.Handler, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -56,9 +38,7 @@ func Handler(dir string, opts Options) (http.Handler, error) {
 
 	site, err := HandlerFS(root.FS(), opts)
 	if err != nil {
-		_ = root.Close()
-
-		return nil, fmt.Errorf("frontend directory %q: %w", dir, err)
+		return nil, errors.Join(fmt.Errorf("frontend directory %q: %w", dir, err), root.Close())
 	}
 
 	return site, nil
@@ -73,23 +53,22 @@ func HandlerFS(root fs.FS, opts Options) (http.Handler, error) {
 	return &handler{root: root, files: http.FileServerFS(root), opts: opts}, nil
 }
 
-// HasIndex reports whether root holds a built frontend at all.
+// HasIndex reports whether root has an index.html file.
 func HasIndex(root fs.FS) bool {
 	info, err := fs.Stat(root, indexFile)
 
 	return err == nil && !info.IsDir()
 }
 
+// handler serves a frontend from root.
 type handler struct {
 	root  fs.FS
 	files http.Handler
 	opts  Options
 }
 
-// ServeHTTP serves one file, or index.html for a client-side route.
-//
-// Only GET and HEAD are answered: a static site has nothing to accept, and
-// a POST reaching it is a request meant for a route that does not exist.
+// ServeHTTP serves one file, or index.html for a client-side route. Methods
+// other than GET and HEAD are answered with 405.
 func (h *handler) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		resp.Header().Set("Allow", "GET, HEAD")
@@ -104,7 +83,7 @@ func (h *handler) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 		resp.Header().Set("Content-Security-Policy", h.opts.ContentSecurityPolicy)
 	}
 
-	switch h.resolve(req.URL.Path, wantsPage(req)) {
+	switch h.resolve(req) {
 	case servedIndex:
 		h.serveIndex(resp, req)
 	case servedFile:
@@ -125,21 +104,16 @@ const (
 	servedIndex
 )
 
-// resolve decides how to answer a request path: with the file it names,
-// with index.html (the root, or a client-side route: no such file and
-// either no extension or a browser navigating to it, or a directory, which
-// is never listed), or not at all.
+// resolve decides how to answer a request: with the file its path names,
+// with index.html, or not at all.
 //
-// The navigation case is what lets a route whose last segment holds a dot,
-// like /users/first.last (GitLab usernames often do), reach the app's
-// router, while a missing script or stylesheet, which the browser does not
-// fetch as a page, is still a 404 rather than index.html served as code.
-//
-// Nothing under a name starting with a dot is ever served as a file. A
-// build has no use for them, and they are where an .env, a .git directory
-// or an editor's leftovers end up when a directory is copied in whole.
-func (h *handler) resolve(requestPath string, navigation bool) int {
-	name := strings.TrimPrefix(path.Clean("/"+requestPath), "/")
+// index.html answers the root, directories, and missing paths that either
+// have no extension or are requested as a page (navigation). Paths with a
+// segment starting with a dot are never served as files.
+func (h *handler) resolve(req *http.Request) int {
+	navigation := wantsPage(req)
+
+	name := strings.TrimPrefix(path.Clean("/"+req.URL.Path), "/")
 	if name == "" || name == indexFile {
 		return servedIndex
 	}
@@ -189,27 +163,20 @@ func (h *handler) immutable(requestPath string) bool {
 	return strings.HasPrefix(path.Clean("/"+requestPath), "/"+h.opts.ImmutableDir+"/")
 }
 
-// wantsPage reports whether the browser is loading a document, as opposed to
-// a script, stylesheet, image or fetch, which never ask for text/html.
+// wantsPage reports whether the request accepts text/html.
 func wantsPage(req *http.Request) bool {
 	return strings.Contains(req.Header.Get("Accept"), "text/html")
 }
 
-// serveIndex answers with index.html, never cached, so a deployment of a
-// new frontend build is picked up on the next load. The assets it
-// references are what the browser caches, and build tools name those by
-// content hash.
+// serveIndex answers with index.html and Cache-Control: no-cache.
 func (h *handler) serveIndex(resp http.ResponseWriter, req *http.Request) {
 	resp.Header().Set("Cache-Control", "no-cache")
 
 	http.ServeFileFS(resp, req, h.root, indexFile)
 }
 
-// setSecurityHeaders sets the headers every frontend response carries.
-//
-// They are the conservative ones that suit any static frontend. A Content
-// Security Policy is not among them because a sensible one depends on the
-// frontend itself; Options carries one.
+// setSecurityHeaders sets the security headers every frontend response
+// carries.
 func setSecurityHeaders(header http.Header) {
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "strict-origin-when-cross-origin")

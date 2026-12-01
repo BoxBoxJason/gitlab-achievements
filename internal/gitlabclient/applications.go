@@ -7,19 +7,12 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
-// OAuthScopeReadUser is the only scope this app asks for on behalf of a
-// visitor: enough to learn who they are, and nothing else. Identity is the
-// whole of what the read API needs, since any authenticated user may read
-// any of it.
+// OAuthScopeReadUser is the scope requested on behalf of a visitor.
 const OAuthScopeReadUser = "read_user"
 
 // OAuthApplication is an OAuth application registered on the instance.
-//
-// Secret is populated only by CreateApplication, and only on the call that
-// created a confidential application: GitLab returns it once, at creation,
-// and never again. ListApplications therefore cannot recover it, which is
-// why this app registers itself as a public (non-confidential) application
-// and relies on PKCE instead of a secret it would have to store.
+// Secret is only populated by CreateOAuthApplication for a confidential
+// application.
 type OAuthApplication struct {
 	ClientID     string
 	Secret       string
@@ -53,10 +46,6 @@ func (c *WriteClient) ListOAuthApplications(options ...gitlab.RequestOptionFunc)
 
 // CreateOAuthApplication registers a new OAuth application on the instance.
 // It requires an instance-admin token.
-//
-// A non-confidential application has no client secret, so nothing returned
-// here needs storing anywhere secret; the authorization code is protected
-// by PKCE instead.
 func (c *WriteClient) CreateOAuthApplication(name, redirectURI, scopes string, confidential bool, options ...gitlab.RequestOptionFunc) (*OAuthApplication, error) {
 	app, _, err := c.raw.Applications.CreateApplication(&gitlab.CreateApplicationOptions{
 		Name:         &name,

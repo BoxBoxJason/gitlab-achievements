@@ -11,23 +11,20 @@ import (
 	"sync"
 	"time"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
 )
 
 const (
-	// sessionIDBytes is how much entropy a session identifier carries. The
-	// identifier is the whole of what the session cookie holds, so guessing
-	// one is impersonating its owner; 256 bits puts that out of reach.
+	// sessionIDBytes is the entropy of a session identifier.
 	sessionIDBytes = 32
 	// pruneInterval is how often expired sessions are swept from the table.
 	pruneInterval = time.Hour
 )
 
-// errNoSession reports that a session cookie referred to no live session:
-// it expired, it was logged out, it was never real, or its stored tokens
-// can no longer be decrypted.
+// errNoSession reports that a session cookie refers to no live session.
 var errNoSession = errors.New("no such session")
 
 // sessionTokens are the GitLab credentials a session stands for.
@@ -45,14 +42,8 @@ func (t sessionTokens) expiresWithin(margin time.Duration) bool {
 	return !t.Expiry.IsZero() && time.Until(t.Expiry) < margin
 }
 
-// sessions stores the browser sessions the OAuth callback establishes.
-//
-// A session holds the GitLab tokens it was created from, because every
-// request is verified against GitLab and the token is the only thing GitLab
-// will answer questions about. The cookie carries the session's identifier
-// and never a token, so no credential is handed back to the browser; the
-// table holds only a hash of that identifier and encrypted tokens, so a
-// copy of it is not a way in either.
+// sessions stores browser sessions. The cookie carries a random
+// identifier; the table holds its hash and the GitLab tokens, encrypted.
 type sessions struct {
 	conn   *gorm.DB
 	sealer *sealer
@@ -69,12 +60,8 @@ func sessionKey(sessionID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// create records a new session for tokens and returns the identifier the
-// cookie should carry and when the session ends.
-//
-// A session with a refresh token lasts its full lifetime, renewing the
-// access token as it goes. One without can last no longer than its access
-// token, since nothing could renew it.
+// create records a new session for tokens and returns its identifier and
+// expiry. A session without a refresh token expires with its access token.
 func (s *sessions) create(ctx context.Context, tokens sessionTokens) (string, time.Time, error) {
 	raw := make([]byte, sessionIDBytes)
 
@@ -106,15 +93,8 @@ func (s *sessions) create(ctx context.Context, tokens sessionTokens) (string, ti
 	return sessionID, expiresAt, nil
 }
 
-// load returns the tokens a live session stands for, reporting
-// errNoSession when the identifier matches nothing still valid.
-//
-// Expiry is applied in the query rather than checked afterwards, so a
-// session that has aged out is indistinguishable from one that never
-// existed even if pruning has not yet run. A row whose tokens will not
-// decrypt (sealed under a secret since rotated, or written before tokens
-// were sealed) is deleted and reported the same way: it is unusable, and
-// the browser holding it needs to log in again.
+// load returns the tokens of a live session, or errNoSession. A session
+// whose tokens cannot be decrypted is deleted.
 func (s *sessions) load(ctx context.Context, sessionID string) (sessionTokens, error) {
 	if sessionID == "" {
 		return sessionTokens{}, errNoSession
@@ -139,18 +119,21 @@ func (s *sessions) load(ctx context.Context, sessionID string) (sessionTokens, e
 	}
 
 	if held, ok := s.unsaved.Load(key); ok {
-		tokens, _ := held.(sessionTokens)
+		if tokens, isTokens := held.(sessionTokens); isTokens {
+			if s.save(ctx, key, tokens) == nil {
+				s.unsaved.CompareAndDelete(key, held)
+			}
 
-		if s.save(ctx, key, tokens) == nil {
-			s.unsaved.CompareAndDelete(key, held)
+			return tokens, nil
 		}
-
-		return tokens, nil
 	}
 
 	tokens, err := s.unseal(&row)
 	if errors.Is(err, errUnsealable) {
-		_ = s.destroy(ctx, sessionID)
+		destroyErr := s.destroy(ctx, sessionID)
+		if destroyErr != nil {
+			zap.L().Warn("failed to delete an unreadable session", zap.Error(destroyErr))
+		}
 
 		return sessionTokens{}, errNoSession
 	}
@@ -158,20 +141,9 @@ func (s *sessions) load(ctx context.Context, sessionID string) (sessionTokens, e
 	return tokens, err
 }
 
-// update replaces the tokens a session holds, after a refresh. The session
-// keeps the end it was created with.
-//
-// GitLab spends the old refresh token the moment it issues new ones, so
-// renewed tokens that fail to be written are the only working credentials
-// the session has left: dropping them would log the user out on their next
-// request. They are held in memory instead, served by load in place of the
-// row's spent ones, and written back on the next load that finds the
-// database answering. The error is still returned, for the caller to log.
-//
-// Held tokens live in this process only. A deployment running several
-// replicas could still lose a session whose next request lands elsewhere
-// before the write succeeds; one replica, which is what this app runs as,
-// cannot.
+// update replaces a session's tokens after a refresh. Tokens that fail to
+// be written are kept in memory, returned by load and written on its next
+// successful call; the error is still returned.
 func (s *sessions) update(ctx context.Context, sessionID string, tokens sessionTokens) error {
 	key := sessionKey(sessionID)
 
@@ -208,9 +180,7 @@ func (s *sessions) save(ctx context.Context, key string, tokens sessionTokens) e
 	return nil
 }
 
-// destroy ends one session. Deleting an identifier that is already gone is
-// not an error: logging out twice, or logging out of a session that expired
-// in between, should both simply leave the caller logged out.
+// destroy deletes one session. A missing session is not an error.
 func (s *sessions) destroy(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return nil
@@ -227,11 +197,7 @@ func (s *sessions) destroy(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// prune deletes sessions that have expired, returning how many went.
-//
-// Expired sessions are already unusable, so this is housekeeping rather
-// than enforcement: without it the table would grow for the life of the
-// deployment, one row per login that was never logged out of.
+// prune deletes expired sessions and returns how many were deleted.
 func (s *sessions) prune(ctx context.Context) (int64, error) {
 	result := s.conn.WithContext(ctx).
 		Where("expires_at <= ?", time.Now().UTC()).

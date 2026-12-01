@@ -11,7 +11,7 @@ import (
 func testSessions(t *testing.T) *sessions {
 	t.Helper()
 
-	store, err := newSessionStore(testConn(t), Options{SessionSecret: "test-secret-that-is-long-enough-for-hkdf"})
+	store, err := newSessionStore(testConn(t), &Options{SessionSecret: "test-secret-that-is-long-enough-for-hkdf"})
 	if err != nil {
 		t.Fatalf("failed to build session store: %v", err)
 	}

@@ -9,8 +9,10 @@ import (
 )
 
 func TestIteratePages_MultiPage(t *testing.T) {
+	t.Parallel()
+
 	calls := 0
-	call := func(options ...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
+	call := func(...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
 		calls++
 
 		switch calls {
@@ -21,7 +23,7 @@ func TestIteratePages_MultiPage(t *testing.T) {
 		default:
 			t.Fatalf("unexpected call %d", calls)
 
-			return nil, nil, nil
+			return nil, nil, errors.New("unexpected call")
 		}
 	}
 
@@ -46,8 +48,10 @@ func TestIteratePages_MultiPage(t *testing.T) {
 }
 
 func TestIteratePages_StopsEarly(t *testing.T) {
+	t.Parallel()
+
 	calls := 0
-	call := func(options ...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
+	call := func(...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
 		calls++
 
 		return []string{"a", "b", "c"}, &gitlab.Response{NextPage: 2}, nil
@@ -77,8 +81,10 @@ func TestIteratePages_StopsEarly(t *testing.T) {
 }
 
 func TestIteratePages_YieldsTerminalError(t *testing.T) {
+	t.Parallel()
+
 	wantErr := errors.New("boom")
-	call := func(options ...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
+	call := func(...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
 		return nil, nil, wantErr
 	}
 
@@ -108,9 +114,11 @@ func TestIteratePages_YieldsTerminalError(t *testing.T) {
 }
 
 func TestIteratePages_ErrorOnLaterPage(t *testing.T) {
+	t.Parallel()
+
 	wantErr := errors.New("boom")
 	calls := 0
-	call := func(options ...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
+	call := func(...gitlab.RequestOptionFunc) ([]string, *gitlab.Response, error) {
 		calls++
 
 		if calls == 1 {

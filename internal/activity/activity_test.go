@@ -7,6 +7,8 @@ import (
 )
 
 func TestEvent_Weight(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name  string
 		count int64
@@ -19,7 +21,10 @@ func TestEvent_Weight(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (Event{Count: tc.count}).Weight(); got != tc.want {
+			t.Parallel()
+
+			event := Event{Count: tc.count}
+			if got := event.Weight(); got != tc.want {
 				t.Errorf("expected %d, got %d", tc.want, got)
 			}
 		})
@@ -27,17 +32,19 @@ func TestEvent_Weight(t *testing.T) {
 }
 
 func TestProcessorFunc_Process(t *testing.T) {
-	var seen Event
+	t.Parallel()
+
+	var seen *Event
 
 	wantErr := errors.New("boom")
 
-	var processor Processor = ProcessorFunc(func(_ context.Context, event Event) error {
+	var processor Processor = ProcessorFunc(func(_ context.Context, event *Event) error {
 		seen = event
 
 		return wantErr
 	})
 
-	event := Event{Kind: KindCommit, DedupKey: "push:7:refs/heads/main:abc:commit"}
+	event := &Event{Kind: KindCommit, DedupKey: "push:7:refs/heads/main:abc:commit"}
 
 	err := processor.Process(t.Context(), event)
 	if !errors.Is(err, wantErr) {

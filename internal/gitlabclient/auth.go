@@ -16,19 +16,9 @@ import (
 // ErrInvalidToken reports that GitLab rejected the presented credential:
 // it is missing, malformed, expired, revoked, or lacks the scope to read
 // the identity behind it.
-//
-// It is distinguished from every other failure because the two mean
-// opposite things to a caller. A rejected token will be rejected again, and
-// belongs to whoever sent it; anything else means this app could not reach
-// GitLab to ask, which is this app's problem and is worth retrying.
 var ErrInvalidToken = errors.New("gitlab rejected the token")
 
 // verifyTimeout bounds a single identity lookup.
-//
-// It is deliberately short. This call sits in front of every authenticated
-// API request, so an instance that has become slow rather than unreachable
-// would otherwise hold request goroutines open for as long as it takes to
-// answer, turning a degraded GitLab into an exhausted API server.
 const verifyTimeout = 10 * time.Second
 
 // Identity is who a token belongs to on the GitLab instance.
@@ -39,23 +29,11 @@ type Identity struct {
 	IsAdmin   bool   `json:"is_admin"`
 }
 
-// TokenVerifier resolves arbitrary GitLab credentials to the identity
-// behind them.
+// TokenVerifier resolves callers' GitLab credentials to the identity behind
+// them.
 //
-// It exists apart from ReadClient and WriteClient because it is a different
-// kind of thing: those two wrap one fixed token belonging to this app,
-// while this one is handed a different caller's token on every call and is
-// never authorized to do anything on its own. Keeping it separate means no
-// code path can accidentally use a visitor's credential to act on the
-// instance.
-//
-// A verifier accepts a personal access token, or an OAuth access token
-// issued by the application this app registers. GitLab itself honors an
-// OAuth token from any application on /api/v4/user, so that alone would
-// let any other relying party on the instance (a "Sign in with GitLab"
-// service, or an application some user created and the victim authorized)
-// replay its users' tokens here and act as them. The issuing application is
-// therefore checked first, through /oauth/token/info.
+// It accepts personal access tokens, and OAuth access tokens issued by the
+// configured application, which is checked through /oauth/token/info.
 type TokenVerifier struct {
 	http     *http.Client
 	baseURL  string
@@ -63,12 +41,8 @@ type TokenVerifier struct {
 }
 
 // NewTokenVerifier builds a TokenVerifier for the instance at baseURL,
-// accepting OAuth access tokens only when the application clientID names
-// issued them.
-//
-// It holds one http.Client for the life of the process rather than building
-// one per request, so verification reuses connections instead of paying a
-// new TLS handshake on every authenticated API call.
+// accepting OAuth access tokens only when issued by the application
+// clientID.
 func NewTokenVerifier(baseURL, clientID string) (*TokenVerifier, error) {
 	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if trimmed == "" {
@@ -91,12 +65,8 @@ func NewTokenVerifier(baseURL, clientID string) (*TokenVerifier, error) {
 	}, nil
 }
 
-// Verify resolves token to the identity GitLab says it belongs to.
-//
-// It deliberately makes no attempt to cache: a credential is re-checked on
-// every call, so a token revoked on GitLab stops working here immediately
-// rather than at the end of some cache window. The cost is that an
-// authenticated request cannot be served while the instance is unreachable.
+// Verify resolves token to the identity GitLab says it belongs to. Results
+// are not cached.
 func (v *TokenVerifier) Verify(ctx context.Context, token string) (*Identity, error) {
 	if strings.TrimSpace(token) == "" {
 		return nil, fmt.Errorf("%w: no credential presented", ErrInvalidToken)
@@ -117,13 +87,9 @@ func (v *TokenVerifier) Verify(ctx context.Context, token string) (*Identity, er
 	return decodeIdentity(resp)
 }
 
-// checkApplication refuses an OAuth access token issued to any application
-// but this app's.
-//
-// GitLab's token info endpoint only knows OAuth access tokens: it answers
-// 401 for anything else, a personal access token included, and those go on
-// to be checked as usual. (A dead OAuth token gets the same 401 here, and
-// /api/v4/user refuses it next.)
+// checkApplication refuses an OAuth access token issued to another
+// application. Tokens the token info endpoint does not know (personal access
+// tokens, expired tokens) pass through.
 func (v *TokenVerifier) checkApplication(ctx context.Context, token string) error {
 	resp, err := v.get(ctx, "/oauth/token/info", token)
 	if err != nil {
@@ -144,11 +110,7 @@ func (v *TokenVerifier) checkApplication(ctx context.Context, token string) erro
 		return fmt.Errorf("failed to read gitlab token info response: %w", err)
 	}
 
-	var info struct {
-		Application struct {
-			UID string `json:"uid"`
-		} `json:"application"`
-	}
+	var info tokenInfo
 
 	err = json.Unmarshal(body, &info)
 	if err != nil {
@@ -162,9 +124,20 @@ func (v *TokenVerifier) checkApplication(ctx context.Context, token string) erro
 	return nil
 }
 
+// tokenInfo is the part of GitLab's /oauth/token/info response this package
+// reads.
+type tokenInfo struct {
+	Application tokenApplication `json:"application"`
+}
+
+// tokenApplication is the application an OAuth token was issued to.
+type tokenApplication struct {
+	UID string `json:"uid"`
+}
+
 // get sends an authenticated GET for path with token as the bearer.
 func (v *TokenVerifier) get(ctx context.Context, path, token string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.baseURL+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.baseURL+path, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build gitlab request: %w", err)
 	}
@@ -190,9 +163,6 @@ func decodeIdentity(resp *http.Response) (*Identity, error) {
 		return nil, fmt.Errorf("gitlab returned status %d verifying a token", resp.StatusCode)
 	}
 
-	// Bounded because the body is attacker-influenced only in so far as it
-	// comes from whatever host baseURL points at, but an unbounded decode
-	// from a misconfigured URL is an easy way to lose the process.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIdentityBytes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read gitlab identity response: %w", err)
@@ -215,6 +185,4 @@ func decodeIdentity(resp *http.Response) (*Identity, error) {
 }
 
 // maxIdentityBytes bounds how much of GitLab's identity response is read.
-// The document is a single user object; this is orders of magnitude above
-// what one can be.
 const maxIdentityBytes = 1 << 20 // 1 MiB

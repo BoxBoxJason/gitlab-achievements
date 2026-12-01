@@ -6,12 +6,10 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/catalog"
 )
 
-// The expected values are the first eleven tiers each curve produces in the
-// VS Code Achievements extension this catalog's pacing is ported from. They
-// are written out rather than recomputed so a change to the Go
-// implementation shows up as a diff against the original curve, not as two
-// implementations agreeing with each other.
+// TestStandardCurves checks the first eleven tiers of each standard curve.
 func TestStandardCurves(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name  string
 		curve catalog.Curve
@@ -41,6 +39,8 @@ func TestStandardCurves(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			for tier, want := range tc.want {
 				if got := tc.curve(int64(tier)); got != want {
 					t.Errorf("tier %d: expected %d, got %d", tier, want, got)
@@ -51,6 +51,8 @@ func TestStandardCurves(t *testing.T) {
 }
 
 func TestStandardCurves_AreMonotonic(t *testing.T) {
+	t.Parallel()
+
 	curves := map[string]catalog.Curve{
 		"easy":     catalog.StandardEasyCurve,
 		"medium":   catalog.StandardMediumCurve,
@@ -60,6 +62,8 @@ func TestStandardCurves_AreMonotonic(t *testing.T) {
 
 	for name, curve := range curves {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			// A curve that ever flattened or dipped would put two tiers on
 			// the same threshold, awarding both from one event forever.
 			for tier := int64(1); tier <= 10; tier++ {
@@ -73,6 +77,8 @@ func TestStandardCurves_AreMonotonic(t *testing.T) {
 }
 
 func TestSteps(t *testing.T) {
+	t.Parallel()
+
 	curve := catalog.Steps(1, 7, 30, 365)
 
 	for tier, want := range []int64{1, 7, 30, 365} {

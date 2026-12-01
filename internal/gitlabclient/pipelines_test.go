@@ -18,7 +18,9 @@ func pipelinesServer(t *testing.T, body string, query *string) *ReadClient {
 		*query = r.URL.RawQuery
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(body))
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Error(err)
+		}
 	}))
 	t.Cleanup(server.Close)
 
@@ -31,6 +33,8 @@ func pipelinesServer(t *testing.T, body string, query *string) *ReadClient {
 }
 
 func TestLastPipelineOutcome_SkipsNewerAndUnfinishedPipelines(t *testing.T) {
+	t.Parallel()
+
 	var query string
 
 	// Newest first, as asked for: 12 is the pipeline being judged and 11 is
@@ -59,6 +63,8 @@ func TestLastPipelineOutcome_SkipsNewerAndUnfinishedPipelines(t *testing.T) {
 }
 
 func TestLastPipelineOutcome_ReportsNothingWithoutAFinishedPredecessor(t *testing.T) {
+	t.Parallel()
+
 	var query string
 
 	client := pipelinesServer(t, `[{"id": 12, "ref": "main", "status": "success"}, {"id": 11, "ref": "main", "status": "skipped"}]`, &query)

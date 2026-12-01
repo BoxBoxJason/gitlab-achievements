@@ -10,15 +10,9 @@ import (
 // per-request options (pagination cursor, context, ...).
 type pageFunc[T any] func(options ...gitlab.RequestOptionFunc) ([]T, *gitlab.Response, error)
 
-// iteratePages walks every page of a List call, yielding one item at a
-// time instead of materializing the full collection in memory. It follows
-// whichever pagination style the response actually uses (keyset, offset, or
-// GraphQL cursor, see gitlab.WithNext), so keyset pagination is used
-// automatically whenever the caller requested it (opt.Pagination =
-// "keyset") and the endpoint supports it.
-//
-// Iteration stops after the first error, which is yielded as the final
-// value with a zero item.
+// iteratePages walks every page of a List call, yielding one item at a time
+// and following whichever pagination style the response uses. Iteration
+// stops after the first error, which is yielded with a zero item.
 func iteratePages[T any](call pageFunc[T]) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		var next gitlab.RequestOptionFunc

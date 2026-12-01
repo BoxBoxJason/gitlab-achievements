@@ -17,7 +17,7 @@ func testConn(t *testing.T) *gorm.DB {
 		t.Fatalf("failed to open in-memory test database: %v", err)
 	}
 
-	if err := appdb.Migrate(conn); err != nil {
+	if err = appdb.Migrate(conn); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
 	}
 
@@ -25,6 +25,8 @@ func testConn(t *testing.T) *gorm.DB {
 }
 
 func TestProgress_RoundTrips(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	saved := progress{
@@ -50,6 +52,8 @@ func TestProgress_RoundTrips(t *testing.T) {
 }
 
 func TestProgress_OverwritesRatherThanAccumulating(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	for _, projectID := range []int64{1, 2, 3} {
@@ -78,6 +82,8 @@ func TestProgress_OverwritesRatherThanAccumulating(t *testing.T) {
 }
 
 func TestLoadProgress_EmptyBeforeAnyRun(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	loaded, err := loadProgress(conn)
@@ -91,6 +97,8 @@ func TestLoadProgress_EmptyBeforeAnyRun(t *testing.T) {
 }
 
 func TestLoadProgress_RejectsCorruptState(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	if err := conn.Create(&appdb.SyncState{Key: progressStateKey, Value: "not json"}).Error; err != nil {
@@ -104,6 +112,8 @@ func TestLoadProgress_RejectsCorruptState(t *testing.T) {
 }
 
 func TestCompletedAt_ReportsTheWatermark(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	_, found, err := CompletedAt(conn)
@@ -117,7 +127,7 @@ func TestCompletedAt_ReportsTheWatermark(t *testing.T) {
 
 	finishedAt := time.Date(2024, time.May, 3, 10, 0, 0, 0, time.UTC)
 
-	if err := markCompleted(conn, finishedAt); err != nil {
+	if err = markCompleted(conn, finishedAt); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
@@ -132,6 +142,8 @@ func TestCompletedAt_ReportsTheWatermark(t *testing.T) {
 }
 
 func TestMarkCompleted_DropsTheInFlightCursor(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	if err := saveProgress(conn, progress{LastProjectID: 12, CurrentProjectID: 13}); err != nil {
@@ -153,6 +165,8 @@ func TestMarkCompleted_DropsTheInFlightCursor(t *testing.T) {
 }
 
 func TestProgress_StartProjectKeepsCursorsOfTheInterruptedProject(t *testing.T) {
+	t.Parallel()
+
 	interrupted := progress{
 		EventsCursor:     "2024-05-03",
 		Phase:            phasePipelines,
@@ -178,6 +192,8 @@ func TestProgress_StartProjectKeepsCursorsOfTheInterruptedProject(t *testing.T) 
 }
 
 func TestProgress_FinishProjectClearsPerProjectCursors(t *testing.T) {
+	t.Parallel()
+
 	done := progress{
 		EventsCursor:     "2024-05-03",
 		Phase:            phasePipelines,
@@ -194,13 +210,15 @@ func TestProgress_FinishProjectClearsPerProjectCursors(t *testing.T) {
 }
 
 func TestProgress_EventsFloor(t *testing.T) {
+	t.Parallel()
+
 	since := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 	tests := []struct {
-		name  string
-		state progress
 		since time.Time
 		want  time.Time
+		name  string
+		state progress
 	}{
 		{
 			name:  "no window and no cursor walks everything",
@@ -240,6 +258,8 @@ func TestProgress_EventsFloor(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			got := tc.state.eventsFloor(tc.since)
 			if !got.Equal(tc.want) {
 				t.Errorf("expected %s, got %s", tc.want, got)

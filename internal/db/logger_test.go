@@ -12,9 +12,10 @@ import (
 )
 
 // TestLogger_NeverLogsBoundValues checks that a failed statement is logged
-// by its shape alone. Session rows hold GitLab access tokens, and gorm's own
-// logger would print them interpolated into the SQL.
+// without its bound values.
 func TestLogger_NeverLogsBoundValues(t *testing.T) {
+	t.Parallel()
+
 	core, logs := observer.New(zapcore.DebugLevel)
 	restore := zap.ReplaceGlobals(zap.New(core))
 
@@ -50,6 +51,8 @@ func TestLogger_NeverLogsBoundValues(t *testing.T) {
 // TestLogger_RecordNotFoundIsSilent checks a lookup that finds nothing is
 // not reported at all: it is the ordinary answer for an unknown session.
 func TestLogger_RecordNotFoundIsSilent(t *testing.T) {
+	t.Parallel()
+
 	core, logs := observer.New(zapcore.DebugLevel)
 	restore := zap.ReplaceGlobals(zap.New(core))
 

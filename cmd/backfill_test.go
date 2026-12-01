@@ -9,6 +9,8 @@ import (
 )
 
 func TestBuildRootCmd_BindsBackfillFlags(t *testing.T) {
+	t.Parallel()
+
 	cfg := &config.Config{}
 	rootCmd := buildRootCmd(cfg)
 
@@ -27,6 +29,8 @@ func TestBuildRootCmd_BindsBackfillFlags(t *testing.T) {
 }
 
 func TestBuildRootCmd_BackfillSubcommandSharesTheServerFlags(t *testing.T) {
+	t.Parallel()
+
 	cfg := &config.Config{}
 	rootCmd := buildRootCmd(cfg)
 
@@ -56,6 +60,8 @@ func TestBuildRootCmd_BackfillSubcommandSharesTheServerFlags(t *testing.T) {
 }
 
 func TestRunBackfill_InvalidConfig(t *testing.T) {
+	t.Parallel()
+
 	err := runBackfill(&config.Config{})
 	if err == nil {
 		t.Fatal("expected an error for an empty config, got nil")
@@ -67,6 +73,8 @@ func TestRunBackfill_InvalidConfig(t *testing.T) {
 }
 
 func TestForceBackfill(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		mode string
 		want bool
@@ -78,6 +86,8 @@ func TestForceBackfill(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.mode, func(t *testing.T) {
+			t.Parallel()
+
 			if got := forceBackfill(&config.Config{BackfillMode: tc.mode}); got != tc.want {
 				t.Errorf("expected %t, got %t", tc.want, got)
 			}
@@ -86,6 +96,8 @@ func TestForceBackfill(t *testing.T) {
 }
 
 func TestBackfillSinceField(t *testing.T) {
+	t.Parallel()
+
 	if got := backfillSinceField(time.Time{}); got != "full history" {
 		t.Errorf("expected an unbounded window to be named, got %q", got)
 	}

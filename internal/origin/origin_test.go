@@ -1,8 +1,12 @@
 package origin
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestOf(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		raw  string
 		want string
@@ -25,6 +29,8 @@ func TestOf(t *testing.T) {
 }
 
 func TestParse(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		raw  string
 		want string

@@ -27,17 +27,13 @@ const (
 )
 
 // subcommandDocs names the page documenting each subcommand, where its own flags must appear.
-//
-//nolint:gochecknoglobals // test fixture
 var subcommandDocs = map[string]string{
 	"backfill":  "backfill.md",
 	"reconcile": "reconciliation.md",
 	"uninstall": "uninstall.md",
 }
 
-// envVarPatterns find the environment variables root.go reads, whichever helper reads them.
-//
-//nolint:gochecknoglobals // compiled once
+// envVarPatterns find the environment variables flags.go reads, whichever helper reads them.
 var envVarPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?:Getenv|OrDefault)\("([A-Z][A-Z0-9_]*)"`),
 	regexp.MustCompile(`secretFlag\([^,]+,[^,]+,\s*"[^"]+",\s*"([A-Z][A-Z0-9_]*)"`),
@@ -48,9 +44,9 @@ var envVarPatterns = []*regexp.Regexp{
 func cliEnvVars(t *testing.T) []string {
 	t.Helper()
 
-	source, err := os.ReadFile("root.go")
+	source, err := os.ReadFile("flags.go")
 	if err != nil {
-		t.Fatalf("reading root.go: %v", err)
+		t.Fatalf("reading flags.go: %v", err)
 	}
 
 	var names []string
@@ -114,7 +110,7 @@ func renderCLIReference(rootCmd *cobra.Command) string {
 
 // TestCLIReference fails when the generated CLI reference no longer matches the CLI.
 // Regenerate it with `make docs-generate`.
-func TestCLIReference(t *testing.T) {
+func TestCLIReference(t *testing.T) { //nolint:paralleltest // newDocumentedRootCmd calls t.Setenv
 	want := renderCLIReference(newDocumentedRootCmd(t))
 	path := filepath.Join(docsContentDir, cliReferenceFile)
 
@@ -153,7 +149,7 @@ func readDocsPage(t *testing.T, name string) string {
 
 // TestDocsCoverEveryFlag fails when a flag is added without being documented: the
 // shared ones in the configuration page, a subcommand's own ones in its page.
-func TestDocsCoverEveryFlag(t *testing.T) {
+func TestDocsCoverEveryFlag(t *testing.T) { //nolint:paralleltest // newDocumentedRootCmd calls t.Setenv
 	rootCmd := newDocumentedRootCmd(t)
 	configuration := readDocsPage(t, configurationFile)
 
@@ -186,7 +182,7 @@ func TestDocsCoverEveryFlag(t *testing.T) {
 }
 
 // TestDocsCoverEveryEnvVar fails when an environment variable is read without being documented.
-func TestDocsCoverEveryEnvVar(t *testing.T) {
+func TestDocsCoverEveryEnvVar(t *testing.T) { //nolint:paralleltest // newDocumentedRootCmd calls t.Setenv
 	configuration := readDocsPage(t, configurationFile)
 	names := cliEnvVars(t)
 
@@ -196,7 +192,7 @@ func TestDocsCoverEveryEnvVar(t *testing.T) {
 	newDocumentedRootCmd(t).PersistentFlags().VisitAll(func(*pflag.Flag) { flagCount++ })
 
 	if len(names) != flagCount {
-		t.Fatalf("found %d environment variables in root.go for %d flags, envVarPatterns is out of date: %v", len(names), flagCount, names)
+		t.Fatalf("found %d environment variables in flags.go for %d flags, envVarPatterns is out of date: %v", len(names), flagCount, names)
 	}
 
 	for _, name := range names {

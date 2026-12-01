@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
-// TestWriteClient_DoesNotReplayMutationsOn5xx guards against duplicate
-// awards: achievementsAward is not idempotent, and a 5xx can follow a
-// mutation GitLab already committed, so replaying it awards again.
+// TestWriteClient_DoesNotReplayMutationsOn5xx checks that a POST answered
+// with a 5xx is not retried.
 func TestWriteClient_DoesNotReplayMutationsOn5xx(t *testing.T) {
+	t.Parallel()
+
 	var posts atomic.Int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
