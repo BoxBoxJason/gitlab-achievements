@@ -25,6 +25,16 @@ const (
 	// a lease of their own rather than bootstrap's.
 	AwardsLease = "awards"
 
+	// WebhooksLease names the lease the webhook sweep takes. The sweep
+	// decides whether to register a hook from the hook ID this database
+	// stored, and GitLab happily holds two identical hooks, so two sweeps
+	// overlapping on one target (two replicas starting together, or a
+	// startup sweep meeting another process's hourly one) both register it
+	// and every event on it is delivered twice. It is kept apart from
+	// bootstrap's lease because a sweep can run for hours on a large
+	// instance, and nothing about it should hold up achievement sync.
+	WebhooksLease = "webhooks"
+
 	// DefaultLeaseTTL is how long a claim stands without renewal. It is
 	// short on purpose: a holder that dies blocks every other process for
 	// at most this long, and a live holder simply keeps renewing, so the

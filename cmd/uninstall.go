@@ -60,8 +60,8 @@ func buildUninstallCmd(cfg *config.Config) *cobra.Command {
 
 // runUninstall is the `uninstall` subcommand's entry point.
 //
-// It deliberately does not run bootstrap: that registers the very hooks
-// this is here to remove. The clients are built directly, and permission
+// It deliberately does not run bootstrap: that creates the very
+// achievements this may be here to remove. The clients are built directly, and permission
 // verification is skipped too, since a token that can no longer do
 // everything bootstrap demands should still get to clean up what it can.
 func runUninstall(cfg *config.Config, opts bootstrap.CleanupOptions, keepAchievements bool) error {

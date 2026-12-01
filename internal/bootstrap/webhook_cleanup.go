@@ -70,6 +70,11 @@ type CleanupReport struct {
 //
 // Note that hooks removed while a server is still running are registered
 // again by its next reconciliation sweep. Stop the deployment first.
+//
+// A real removal takes db.WebhooksLease, the one the server's sweep holds,
+// so the two never overlap: a sweep running alongside would read a row
+// this pass has just dropped as a target with no hook yet, and register a
+// fresh one behind it. A dry run changes nothing, so it does not wait.
 func RemoveWebhooks(
 	ctx context.Context,
 	read hookTargetLister,
@@ -79,6 +84,17 @@ func RemoveWebhooks(
 	webhookURL string,
 	opts CleanupOptions,
 ) (CleanupReport, error) {
+	if !opts.DryRun {
+		held, release, err := db.AcquireLease(ctx, conn, db.WebhooksLease, db.LeaseOptions{})
+		if err != nil {
+			return CleanupReport{}, fmt.Errorf("failed to acquire the webhooks lease: %w", err)
+		}
+
+		defer release()
+
+		ctx = held
+	}
+
 	cleanup := &hookCleanup{
 		read:       read,
 		write:      write,

@@ -16,7 +16,7 @@ $EDITOR .env
 docker compose up -d
 ```
 
-The first start creates 330 achievements and registers webhooks before it serves anything, so give it a minute (longer on Free/CE, where every project gets its own hook). Once `/readyz` answers, you are live:
+The first start creates 330 achievements before it serves anything, so give it a minute. Webhooks are registered in the background once it is serving: on Free/CE, where every project gets its own hook, the logs say `live ingestion active` when the last one is in place. Once `/readyz` answers, the API is up:
 
 ```bash
 curl -sf http://127.0.0.1:8080/readyz && echo ready

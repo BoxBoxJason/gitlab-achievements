@@ -156,6 +156,30 @@ func TestJob_ShutdownIsNotAFailure(t *testing.T) {
 	}
 }
 
+// Prometheus attaches job and instance to every series it scrapes. A metric
+// label of either name is renamed to exported_* on a default scrape, so the
+// documented alerts filtering on it would silently match nothing.
+func TestMetrics_NoLabelClashesWithTargetLabels(t *testing.T) {
+	// Seed a series on every job metric, which are absent until used.
+	Job("test_job_labels", func(context.Context) error { return nil })(t.Context()) //nolint:errcheck // always nil
+
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatalf("unexpected error gathering metrics: %v", err)
+	}
+
+	for _, family := range families {
+		for _, metric := range family.GetMetric() {
+			for _, label := range metric.GetLabel() {
+				switch label.GetName() {
+				case "job", "instance":
+					t.Errorf("%s has a %q label, which Prometheus renames on scrape", family.GetName(), label.GetName())
+				}
+			}
+		}
+	}
+}
+
 func TestTrackQueue_ReplacesTheSource(t *testing.T) {
 	TrackQueue(func() int { return 3 }, 10)
 	TrackQueue(func() int { return 7 }, 20)
@@ -186,5 +210,22 @@ func TestHandler_ServesTheTextFormat(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected the metrics page to contain %q", want)
 		}
+	}
+}
+
+// A Ready server whose sweeps all fail ingests nothing, and this gauge is
+// the only metric that tells it apart from a healthy one: it has to start
+// at 0, not be absent, for an alert on it to fire.
+func TestSetWebhooksLive_FlipsFromZero(t *testing.T) {
+	webhooksLive.Set(0)
+
+	if got := testutil.ToFloat64(webhooksLive); got != 0 {
+		t.Fatalf("expected webhooks_live to start at 0, got %v", got)
+	}
+
+	SetWebhooksLive()
+
+	if got := testutil.ToFloat64(webhooksLive); got != 1 {
+		t.Errorf("expected webhooks_live to read 1 after a sweep succeeded, got %v", got)
 	}
 }

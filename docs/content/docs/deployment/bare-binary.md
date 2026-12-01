@@ -81,7 +81,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now gitlab-achievements
 ```
 
-Watch the first start. Bootstrap runs before anything is served, verifying both tokens, creating 330 achievements, and registering a webhook on every group (or, on Free/CE, every project). Only then does the port open:
+Watch the first start. Bootstrap runs before anything is served, verifying both tokens and creating 330 achievements. Only then does the port open. The webhooks (one per group, or on Free/CE one per project) are registered in the background after that, and `live ingestion active` in the journal marks the last one in place:
 
 ```bash
 journalctl -u gitlab-achievements -f

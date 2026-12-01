@@ -70,6 +70,13 @@ const (
 	queueSubsystem = "queue"
 	jobSubsystem   = "job"
 	resultLabel    = "result"
+
+	// taskLabel names the background job a job_* series is about. It is not
+	// "job" because Prometheus attaches a job label of its own to every
+	// series it scrapes: a metric label of that name is renamed to
+	// exported_job unless the scrape sets honor_labels, so a query or
+	// alert on it would silently match nothing on a default setup.
+	taskLabel = "task"
 )
 
 // Job results, as reported on jobRuns.
@@ -92,6 +99,12 @@ var (
 		Namespace: namespace,
 		Name:      "ready",
 		Help:      "1 once bootstrap has finished and the server is serving, 0 before.",
+	})
+
+	webhooksLive = prometheus.NewGauge(prometheus.GaugeOpts{
+		Namespace: namespace,
+		Name:      "webhooks_live",
+		Help:      "1 once a webhook sweep has succeeded since the process started, 0 before.",
 	})
 
 	httpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -186,23 +199,23 @@ var (
 		Namespace: namespace,
 		Subsystem: jobSubsystem,
 		Name:      "runs_total",
-		Help:      "Background job runs, by job and result.",
-	}, []string{jobSubsystem, resultLabel})
+		Help:      "Background job runs, by task and result.",
+	}, []string{taskLabel, resultLabel})
 
 	jobDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: namespace,
 		Subsystem: jobSubsystem,
 		Name:      "duration_seconds",
-		Help:      "Time a background job run took, by job.",
+		Help:      "Time a background job run took, by task.",
 		Buckets:   []float64{1, 5, 15, 30, 60, 300, 900, 1800, 3600, 7200, 21600},
-	}, []string{jobSubsystem})
+	}, []string{taskLabel})
 
 	jobLastSuccess = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: namespace,
 		Subsystem: jobSubsystem,
 		Name:      "last_success_timestamp_seconds",
 		Help:      "Unix time the job last finished successfully, or was scheduled if it has not yet. Alert on time() minus this.",
-	}, []string{jobSubsystem})
+	}, []string{taskLabel})
 
 	gitlabRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Namespace: namespace,
@@ -227,6 +240,7 @@ func init() {
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		buildInfo,
 		ready,
+		webhooksLive,
 		httpRequests,
 		httpDuration,
 		webhookDeliveries,
@@ -265,6 +279,17 @@ func SetReady(isReady bool) {
 	}
 
 	ready.Set(0)
+}
+
+// SetWebhooksLive records that a webhook sweep has succeeded since the
+// process started, so the hooks GitLab delivers live activity through are
+// in place.
+//
+// It is separate from SetReady because readiness deliberately does not wait
+// for the sweep: a server whose sweeps keep failing is Ready and serving
+// its API while ingesting nothing, and this is what tells the two apart.
+func SetWebhooksLive() {
+	webhooksLive.Set(1)
 }
 
 // WebhookDelivery counts one webhook delivery.
@@ -327,8 +352,8 @@ func AwardDeliveries(confirmed, adopted, superseded, failed int) {
 //
 // The last-success gauge is seeded with the time the job is wrapped, which
 // is when it is scheduled. Without that, a job whose first in-process run is
-// a full interval away (the hourly sweeps, whose initial pass bootstrap
-// makes) has no series at all until it first succeeds, so a staleness alert
+// a full interval away (the hourly achievement sweep, whose initial pass
+// bootstrap makes) has no series at all until it first succeeds, so a staleness alert
 // on it could never fire for a process that restarted into a failing state.
 //
 // A run that fails because ctx was cancelled is the process shutting down,

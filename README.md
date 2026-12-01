@@ -49,7 +49,7 @@ $EDITOR .env
 docker compose up -d
 ```
 
-The first start creates 330 achievements and registers webhooks before it serves anything. Once `/readyz` answers, you are live. More in the [Quick start](https://boxboxjason.github.io/gitlab-achievements/docs/quick-start/).
+The first start creates 330 achievements before it serves anything, then registers webhooks in the background. Once `/readyz` answers, the API is up; live ingestion follows as each hook is registered. More in the [Quick start](https://boxboxjason.github.io/gitlab-achievements/docs/quick-start/).
 
 ## Contributing
 

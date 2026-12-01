@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -55,8 +56,9 @@ func buildReconcileCmd(cfg *config.Config) *cobra.Command {
 			"Activity that was already counted is discarded rather than counted again: both paths derive the same " +
 			"dedup key for the same activity, so a pass over a window the webhooks covered correctly is a no-op.\n\n" +
 			"Unlike the server and the `backfill` subcommand this does not bootstrap: it reads GitLab and writes " +
-			"awards, but registers no webhooks and creates no achievements, so running it on a schedule costs one " +
-			"sweep of recently active projects rather than a sweep of the whole instance.\n\n" +
+			"awards, but creates no achievements. Like every subcommand it registers no webhooks either, since only " +
+			"the server's background sweep does, so running it on a schedule costs one sweep of recently active " +
+			"projects and nothing more.\n\n" +
 			"The window widens on its own to cover everything since the last successful pass, so a run that was " +
 			"missed or that failed is made up by the next one rather than leaving a hole.",
 		Args: cobra.NoArgs,
@@ -129,7 +131,7 @@ func runReconcile(cfg *config.Config) error {
 // do every time: the watermark means the pass covers the gap since the last
 // successful one rather than the whole look-back, and the project listing
 // is narrowed to what GitLab reports as recently active.
-func startReconcileLoop(ctx context.Context, cfg *config.Config, conn *gorm.DB, writeClient *gitlabclient.WriteClient) {
+func startReconcileLoop(ctx context.Context, jobs *sync.WaitGroup, cfg *config.Config, conn *gorm.DB, writeClient *gitlabclient.WriteClient) {
 	if config.ReconcileMode(cfg.ReconcileMode) == config.ReconcileModeOff {
 		zap.L().Info("periodic reconciliation disabled, expecting an external `gitlab-achievements reconcile` schedule instead")
 
@@ -152,7 +154,7 @@ func startReconcileLoop(ctx context.Context, cfg *config.Config, conn *gorm.DB, 
 		zap.L().Error("activity reconciliation failed, the next pass covers the same window", zap.Error(err))
 	}
 
-	go func() {
+	jobs.Go(func() {
 		if !sleepOrDone(ctx, delay) {
 			return
 		}
@@ -165,14 +167,14 @@ func startReconcileLoop(ctx context.Context, cfg *config.Config, conn *gorm.DB, 
 		// scheduler.Every expects its caller to have done the initial run,
 		// which is exactly what the pass above is.
 		scheduler.Every(ctx, cfg.ReconcileInterval, pass, onError)
-	}()
+	})
 }
 
 // startupDelay is how long the first pass waits after the process starts.
 //
-// Not zero, because a restart is the moment the app is busiest: bootstrap
-// has just swept the instance's hooks, and the historical backfill may
-// still be walking. A few minutes is enough for those to be past their
+// Not zero, because a restart is the moment the app is busiest: the
+// webhook sweep is re-checking the instance's hooks, and the historical
+// backfill may still be walking. A few minutes is enough for those to be past their
 // opening burst without being long enough for a rollout to cut the pass off
 // before it happens.
 //

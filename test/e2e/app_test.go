@@ -84,8 +84,9 @@ type server struct {
 }
 
 // startServer runs the binary in serving mode and waits until it reports
-// ready, which is after bootstrap has reconciled the catalog and registered
-// the hooks.
+// ready, which is after bootstrap has reconciled the catalog. The hooks are
+// registered by a background sweep after that, so a test that needs one
+// waits for it with waitForHook.
 func (c appConfig) startServer(t *testing.T, name, dbPath string, extra ...string) *server {
 	t.Helper()
 

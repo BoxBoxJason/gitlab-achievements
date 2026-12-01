@@ -4,7 +4,7 @@ description: "How GitLab Achievements registers and maintains its own GitLab web
 weight: 110
 ---
 
-Live activity reaches the app through GitLab webhooks. It registers them itself at startup and keeps them healthy from then on, so there is nothing to click in the GitLab UI.
+Live activity reaches the app through GitLab webhooks. It registers them itself in the background once the server is up and keeps them healthy from then on, so there is nothing to click in the GitLab UI.
 
 ## Which kind, and why
 
@@ -18,7 +18,7 @@ GitLab offers three tiers of hook:
 
 System hooks look like the obvious answer: one hook, every project, every tier. The catch is that they carry a much narrower event set. No merge request approvals, no comments, and no pipeline events at all, which puts most of the achievement catalog out of reach. So the app uses group and project hooks, which both carry the full set.
 
-Which of the two depends on your license, read at bootstrap from `GET /api/v4/license`:
+Which of the two depends on your license, read by every sweep from `GET /api/v4/license`:
 
 - **Premium/Ultimate**: one hook per top-level group. A group hook covers the whole subtree, so projects created inside it later need no registration.
 - **Free/CE, or no license**: one hook per project, across the instance.
@@ -31,7 +31,7 @@ Either way the write token needs instance Admin, both to enumerate every group a
 
 **Projects in personal namespaces earn nothing.** A group hook cannot reach `someuser/project`, because a personal namespace is not a group. Rather than let someone's progress depend on which license their instance holds, the project-hook path skips them too, and so does the historical backfill. Only group-owned projects count, on every tier.
 
-**New projects are picked up within the hour.** `project_create` is only delivered to system hooks, so nothing tells the app a project appeared. One created after bootstrap gets its hook on the next hourly sweep. On Premium/Ultimate this only affects newly created top-level groups, since group hooks already cover new projects underneath them.
+**New projects are picked up within the hour.** `project_create` is only delivered to system hooks, so nothing tells the app a project appeared. One created after the last sweep gets its hook on the next one. On Premium/Ultimate this only affects newly created top-level groups, since group hooks already cover new projects underneath them.
 
 ## The hourly sweep
 

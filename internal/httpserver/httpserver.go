@@ -11,8 +11,8 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/metrics"
 )
 
-// WebhookPath is the path GitLab's webhooks deliver events to. Bootstrap
-// registers every hook against this path, and MountWebhook attaches the
+// WebhookPath is the path GitLab's webhooks deliver events to. The webhook
+// sweep registers every hook against this path, and MountWebhook attaches the
 // handler that receives them.
 const WebhookPath = "/webhooks/gitlab"
 
@@ -29,9 +29,10 @@ type ErrorLogger func(reason string, err error)
 // Server serves this app's health and readiness endpoints.
 //
 // Readiness starts false: callers must call SetReady(true) once bootstrap
-// (permission checks, achievement/webhook registration) completes
-// successfully, so /readyz reports "not ready" until then rather than a
-// stale zero value.
+// (permission checks, achievement sync) completes successfully, so /readyz
+// reports "not ready" until then rather than a stale zero value. Webhook
+// registration is deliberately not part of that: it runs in the background
+// once the server is serving, so its duration never holds readiness back.
 type Server struct {
 	mux         *http.ServeMux
 	dbCheck     Checker

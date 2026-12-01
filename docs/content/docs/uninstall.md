@@ -25,6 +25,8 @@ Same flags and environment as the server.
 
 A running server re-registers every hook on its next hourly sweep and recreates every achievement on its next start, so removing them underneath it accomplishes nothing.
 
+If a server sharing the database is partway through a webhook sweep, `uninstall` waits for that sweep to finish before it removes anything, and logs `another process holds the lease, waiting for it` while it waits. On a large Free-tier instance a sweep can take hours. A `--dry-run` never waits.
+
 That is also why this is a subcommand rather than something the server does on `SIGTERM`. A hook torn down on shutdown would be rebuilt on the next start, so every rollout and every pod eviction would churn every hook on the instance and lose the events arriving in between.
 
 ## How it works

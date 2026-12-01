@@ -87,7 +87,7 @@ It goes in `WEBHOOK_SECRET`. Changing it is safe at any time: the hourly sweep r
 
 ## 6. Make the app reachable from GitLab
 
-`WEBHOOK_URL` is the base URL GitLab delivers webhooks to, so it has to resolve and be reachable **from the GitLab instance**, not just from you. If it is unset, it defaults to `PUBLIC_URL`. The hooks are registered against it at startup, which is also when a wrong value gets expensive: correcting it means the next sweep re-pointing every hook.
+`WEBHOOK_URL` is the base URL GitLab delivers webhooks to, so it has to resolve and be reachable **from the GitLab instance**, not just from you. If it is unset, it defaults to `PUBLIC_URL`. The hooks are registered against it by the sweep that starts with the server, which is also when a wrong value gets expensive: correcting it means the next sweep re-pointing every hook.
 
 Two settings commonly get in the way, both under **Admin, Settings, Network, Outbound requests**:
 
@@ -108,7 +108,7 @@ Once deployed:
 curl -sf https://achievements.example.com/readyz && echo ready
 ```
 
-`/readyz` only answers 200 after bootstrap has verified both tokens, created the achievements and registered the hooks. Until then the logs name whichever of those is failing, and every permission problem is reported in one pass rather than one restart at a time.
+`/readyz` only answers 200 after bootstrap has verified both tokens and created the achievements. Until then the logs name whichever of those is failing, and every permission problem is reported in one pass rather than one restart at a time. The hooks are registered in the background after that, so a slow sweep never holds readiness back; `live ingestion active` in the logs marks the first sweep finished, and a failing one is logged and retried on the hourly sweep. Until one succeeds the server is Ready but only the hooks an earlier run registered deliver to it (none on a first install), which is what `gitlab_achievements_webhooks_live` and the [`GitLabAchievementsNotIngesting` alert]({{< relref "/docs/metrics#what-to-alert-on" >}}) are for.
 
 Then check GitLab's side:
 
