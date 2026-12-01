@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -108,21 +109,28 @@ func runBackfill(cfg *config.Config) error {
 // failing readiness probes and rejecting the webhook deliveries that are
 // the app's actual job. A failure is logged rather than fatal, because the
 // walk persists its cursor as it goes: the next start resumes it.
-func startBackfill(ctx context.Context, cfg *config.Config, conn *gorm.DB, writeClient *gitlabclient.WriteClient, liveFrom time.Time) {
+func startBackfill(
+	ctx context.Context,
+	jobs *sync.WaitGroup,
+	cfg *config.Config,
+	conn *gorm.DB,
+	writeClient *gitlabclient.WriteClient,
+	liveFrom time.Time,
+) {
 	if config.BackfillMode(cfg.BackfillMode) == config.BackfillModeOff {
 		zap.L().Info("historical backfill disabled, expecting an explicit `gitlab-achievements backfill` run instead")
 
 		return
 	}
 
-	go func() {
+	jobs.Go(func() {
 		err := metrics.Job("backfill", func(ctx context.Context) error {
 			return executeBackfill(ctx, cfg, conn, writeClient, liveFrom, forceBackfill(cfg))
 		})(ctx)
 		if err != nil && ctx.Err() == nil {
 			zap.L().Error("historical backfill failed, its progress is saved and it resumes on the next start", zap.Error(err))
 		}
-	}()
+	})
 }
 
 // executeBackfill walks the instance's history through the achievement

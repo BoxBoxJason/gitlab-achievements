@@ -1,8 +1,10 @@
 package bootstrap
 
 import (
+	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"gorm.io/gorm"
@@ -221,6 +223,58 @@ func TestRemoveWebhooks_DryRunRemovesNothing(t *testing.T) {
 	if totalHooks(write) != 3 || registeredHooks(t, conn) != 3 {
 		t.Errorf("expected a dry run to leave hooks and records alone, got %d hooks and %d records",
 			totalHooks(write), registeredHooks(t, conn))
+	}
+}
+
+// A server's sweep running alongside an uninstall would read each row the
+// uninstall drops as a target with no hook yet and register a new one, so
+// removal waits for the sweep's lease like a second sweep would.
+func TestRemoveWebhooks_WaitsForTheWebhooksLease(t *testing.T) {
+	conn, read, write := installed(t, config.HookScopeProject, nil)
+
+	_, release, err := appdb.AcquireLease(t.Context(), conn, appdb.WebhooksLease, appdb.LeaseOptions{})
+	if err != nil {
+		t.Fatalf("failed to take the lease: %v", err)
+	}
+
+	defer release()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+
+	_, err = RemoveWebhooks(ctx, read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL, CleanupOptions{})
+	if err == nil {
+		t.Fatal("expected removal to wait on the held lease until its context ran out")
+	}
+
+	if write.deleteCalls != 0 || registeredHooks(t, conn) != 3 {
+		t.Errorf("expected nothing removed while a sweep holds the lease, got %d delete calls and %d records",
+			write.deleteCalls, registeredHooks(t, conn))
+	}
+}
+
+// A dry run changes nothing a sweep could trip over, so it reports straight
+// away instead of queueing behind an hours-long sweep.
+func TestRemoveWebhooks_DryRunDoesNotWaitForTheLease(t *testing.T) {
+	conn, read, write := installed(t, config.HookScopeProject, nil)
+
+	_, release, err := appdb.AcquireLease(t.Context(), conn, appdb.WebhooksLease, appdb.LeaseOptions{})
+	if err != nil {
+		t.Fatalf("failed to take the lease: %v", err)
+	}
+
+	defer release()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+
+	report, err := RemoveWebhooks(ctx, read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL, CleanupOptions{DryRun: true})
+	if err != nil {
+		t.Fatalf("expected a dry run not to wait on the lease, got: %v", err)
+	}
+
+	if report.Deleted != 3 {
+		t.Errorf("expected a dry run to report what it would remove, got %+v", report)
 	}
 }
 

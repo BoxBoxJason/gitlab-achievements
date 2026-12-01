@@ -6,7 +6,7 @@ weight: 50
 
 The server exports Prometheus metrics at `/metrics` on a listener of its own, `METRICS_ADDR` (`:9464` by default). It is kept off `LISTEN_ADDR` on purpose: that port is what an ingress exposes to GitLab and to browsers, and metrics are for the cluster only. Set `METRICS_ADDR=off` to serve none.
 
-The listener starts before bootstrap, so a first start that spends minutes registering webhooks is visible from the beginning: `gitlab_achievements_ready` reads `0` until it finishes.
+The listener starts before bootstrap, so a start held up by the database or by GitLab is visible from the beginning: `gitlab_achievements_ready` reads `0` until bootstrap finishes. Webhook registration runs in the background after that and never holds readiness back, so `gitlab_achievements_webhooks_live` says separately whether it has succeeded yet.
 
 The one-shot subcommands (`backfill`, `reconcile`, `uninstall`) serve no metrics. They exit when they are done, and their result is in their exit code and logs.
 
@@ -30,6 +30,7 @@ Every metric is prefixed `gitlab_achievements_`. Label values come from fixed se
 | --- | --- | --- | --- |
 | `build_info` | gauge | `version`, `goversion` | Always 1; which build is running |
 | `ready` | gauge | | 1 once bootstrap has finished and the server is serving |
+| `webhooks_live` | gauge | | 1 once a webhook sweep has succeeded since the process started. A Ready server reading `0` is not ingesting anything yet: its first sweep is still running, or every sweep so far has failed |
 | `http_requests_total` | counter | `route`, `method`, `code` | Requests served. `route` is the matched pattern (`/webhooks/gitlab`, `/api/v1/`, `/oauth/`, `/healthz`, `/readyz`) or `unmatched` |
 | `http_request_duration_seconds` | histogram | `route` | Time to serve a request |
 | `webhook_deliveries_total` | counter | `event_type`, `result` | GitLab deliveries by result: `accepted`, `ignored`, `unparsable`, `unauthorized`, `rejected`. Event types the app does not subscribe to are reported as `other` |
@@ -73,6 +74,17 @@ groups:
       - alert: GitLabAchievementsUnauthorizedDeliveries
         expr: increase(gitlab_achievements_webhook_deliveries_total{result="unauthorized"}[1h]) > 10
         labels: { severity: info }
+
+      # The server is Ready, but every webhook sweep since it started has
+      # failed, so GitLab delivers it nothing. A configuration that can
+      # never work (HOOK_SCOPE=group on CE, a WEBHOOK_URL GitLab refuses)
+      # looks like this. A first sweep that is merely slow does not fire
+      # it: it needs a failed run.
+      - alert: GitLabAchievementsNotIngesting
+        expr: |
+          gitlab_achievements_webhooks_live == 0
+            and on(instance) gitlab_achievements_job_runs_total{job="webhook_reconcile",result="failure"} > 0
+        labels: { severity: critical }
 
       # The hourly sweeps re-register lost hooks and push awards. Three
       # missed hours means neither is happening.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -129,7 +130,7 @@ func runReconcile(cfg *config.Config) error {
 // do every time: the watermark means the pass covers the gap since the last
 // successful one rather than the whole look-back, and the project listing
 // is narrowed to what GitLab reports as recently active.
-func startReconcileLoop(ctx context.Context, cfg *config.Config, conn *gorm.DB, writeClient *gitlabclient.WriteClient) {
+func startReconcileLoop(ctx context.Context, jobs *sync.WaitGroup, cfg *config.Config, conn *gorm.DB, writeClient *gitlabclient.WriteClient) {
 	if config.ReconcileMode(cfg.ReconcileMode) == config.ReconcileModeOff {
 		zap.L().Info("periodic reconciliation disabled, expecting an external `gitlab-achievements reconcile` schedule instead")
 
@@ -152,7 +153,7 @@ func startReconcileLoop(ctx context.Context, cfg *config.Config, conn *gorm.DB, 
 		zap.L().Error("activity reconciliation failed, the next pass covers the same window", zap.Error(err))
 	}
 
-	go func() {
+	jobs.Go(func() {
 		if !sleepOrDone(ctx, delay) {
 			return
 		}
@@ -165,7 +166,7 @@ func startReconcileLoop(ctx context.Context, cfg *config.Config, conn *gorm.DB, 
 		// scheduler.Every expects its caller to have done the initial run,
 		// which is exactly what the pass above is.
 		scheduler.Every(ctx, cfg.ReconcileInterval, pass, onError)
-	}()
+	})
 }
 
 // startupDelay is how long the first pass waits after the process starts.

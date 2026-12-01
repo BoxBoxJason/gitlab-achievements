@@ -94,6 +94,12 @@ var (
 		Help:      "1 once bootstrap has finished and the server is serving, 0 before.",
 	})
 
+	webhooksLive = prometheus.NewGauge(prometheus.GaugeOpts{
+		Namespace: namespace,
+		Name:      "webhooks_live",
+		Help:      "1 once a webhook sweep has succeeded since the process started, 0 before.",
+	})
+
 	httpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Namespace: namespace,
 		Subsystem: "http",
@@ -227,6 +233,7 @@ func init() {
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		buildInfo,
 		ready,
+		webhooksLive,
 		httpRequests,
 		httpDuration,
 		webhookDeliveries,
@@ -265,6 +272,17 @@ func SetReady(isReady bool) {
 	}
 
 	ready.Set(0)
+}
+
+// SetWebhooksLive records that a webhook sweep has succeeded since the
+// process started, so the hooks GitLab delivers live activity through are
+// in place.
+//
+// It is separate from SetReady because readiness deliberately does not wait
+// for the sweep: a server whose sweeps keep failing is Ready and serving
+// its API while ingesting nothing, and this is what tells the two apart.
+func SetWebhooksLive() {
+	webhooksLive.Set(1)
 }
 
 // WebhookDelivery counts one webhook delivery.

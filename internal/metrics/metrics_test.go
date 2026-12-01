@@ -188,3 +188,20 @@ func TestHandler_ServesTheTextFormat(t *testing.T) {
 		}
 	}
 }
+
+// A Ready server whose sweeps all fail ingests nothing, and this gauge is
+// the only metric that tells it apart from a healthy one: it has to start
+// at 0, not be absent, for an alert on it to fire.
+func TestSetWebhooksLive_FlipsFromZero(t *testing.T) {
+	webhooksLive.Set(0)
+
+	if got := testutil.ToFloat64(webhooksLive); got != 0 {
+		t.Fatalf("expected webhooks_live to start at 0, got %v", got)
+	}
+
+	SetWebhooksLive()
+
+	if got := testutil.ToFloat64(webhooksLive); got != 1 {
+		t.Errorf("expected webhooks_live to read 1 after a sweep succeeded, got %v", got)
+	}
+}

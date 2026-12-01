@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -81,6 +82,13 @@ const (
 	// webhookShutdownTimeout bounds how long shutdown waits for activity
 	// already accepted from GitLab to be evaluated before giving up on it.
 	webhookShutdownTimeout = 15 * time.Second
+	// jobShutdownTimeout bounds how long shutdown waits for the background
+	// jobs to stop once they have been told to. What it buys is their
+	// leases being released: a sweep killed holding one leaves the next
+	// process waiting out the lease's TTL before it can start its own.
+	// Together with the two timeouts above it stays inside the chart's
+	// default terminationGracePeriodSeconds.
+	jobShutdownTimeout = 10 * time.Second
 	// readinessGitLabCheckTTL is how long one /readyz answer about GitLab
 	// stands. /readyz is unauthenticated, so this caps what anybody can
 	// make the read token spend through it; at half the chart's default
@@ -622,6 +630,7 @@ func newAPI(conn *gorm.DB, opts api.Options) (*api.API, error) {
 // the construction.
 func buildServer(
 	ctx context.Context,
+	jobs *sync.WaitGroup,
 	cfg *config.Config,
 	conn *gorm.DB,
 	sqlDB *sql.DB,
@@ -640,7 +649,7 @@ func buildServer(
 		return nil, err
 	}
 
-	startSessionPruning(ctx, cfg, readAPI)
+	startSessionPruning(ctx, jobs, cfg, readAPI)
 
 	receiver := webhook.NewReceiver(cfg.WebhookSecret, queue, webhook.WithDiscussions(readClient), webhook.WithReleases(readClient),
 		webhook.WithPipelineHistory(readClient))
@@ -769,6 +778,12 @@ func newHTTPServer(cfg *config.Config, sqlDB *sql.DB, readClient *gitlabclient.R
 // ingestion, along with the background jobs that register the webhooks and
 // keep GitLab-side state healed after bootstrap. It blocks until
 // SIGINT/SIGTERM is received, then shuts down gracefully.
+//
+// The background jobs are stopped and waited for before it returns, however
+// it returns, since the caller closes the database right after: a job cut
+// off by the process exiting never releases the lease it holds, and the
+// next process to start waits out that lease's TTL before it can do the
+// same work.
 func serve(
 	ctx context.Context,
 	cfg *config.Config,
@@ -780,15 +795,21 @@ func serve(
 	webhookURL string,
 	liveFrom time.Time,
 ) error {
+	ctx, cancelJobs := context.WithCancel(ctx)
+
+	var jobs sync.WaitGroup
+
+	defer stopJobs(cancelJobs, &jobs)
+
 	// The queue and the engine behind it are what live deliveries are
 	// evaluated by; the backfill builds its own engine, since the two count
 	// different windows of the same instance's activity.
-	queue, filter, err := startQueue(ctx, cfg, conn, readClient)
+	queue, filter, err := startQueue(ctx, &jobs, cfg, conn, readClient)
 	if err != nil {
 		return err
 	}
 
-	httpSrv, err := buildServer(ctx, cfg, conn, sqlDB, readClient, writeClient, queue, filter)
+	httpSrv, err := buildServer(ctx, &jobs, cfg, conn, sqlDB, readClient, writeClient, queue, filter)
 	if err != nil {
 		return err
 	}
@@ -808,11 +829,17 @@ func serve(
 		serveErr <- nil
 	}()
 
-	startWebhookSync(ctx, cfg, conn, readClient, writeClient, webhookURL, liveFrom)
-	startAchievementReconciliation(ctx, cfg, conn, writeClient, report.NamespaceID)
-	startBackfill(ctx, cfg, conn, writeClient, liveFrom)
-	startReconcileLoop(ctx, cfg, conn, writeClient)
+	startWebhookSync(ctx, &jobs, cfg, conn, readClient, writeClient, webhookURL, liveFrom)
+	startAchievementReconciliation(ctx, &jobs, cfg, conn, writeClient, report.NamespaceID)
+	startBackfill(ctx, &jobs, cfg, conn, writeClient, liveFrom)
+	startReconcileLoop(ctx, &jobs, cfg, conn, writeClient)
 
+	return awaitShutdown(ctx, serveErr, httpSrv, queue)
+}
+
+// awaitShutdown blocks until the listener fails or ctx is cancelled, then
+// stops the listener if it is still up and drains the webhook queue.
+func awaitShutdown(ctx context.Context, serveErr <-chan error, httpSrv *http.Server, queue *webhook.Queue) error {
 	select {
 	case err := <-serveErr:
 		// The listener is already gone, so nothing further can arrive; what
@@ -851,18 +878,52 @@ func serve(
 // an engine that skips excluded users, and returns the exclusion filter
 // alongside it for the API's opt-out endpoints to share. The background
 // sweep classifying users not yet checked for being bots starts with it.
-func startQueue(ctx context.Context, cfg *config.Config, conn *gorm.DB, readClient *gitlabclient.ReadClient) (*webhook.Queue, *exclusion.Filter, error) {
+func startQueue(
+	ctx context.Context,
+	jobs *sync.WaitGroup,
+	cfg *config.Config,
+	conn *gorm.DB,
+	readClient *gitlabclient.ReadClient,
+) (*webhook.Queue, *exclusion.Filter, error) {
 	filter, err := applyExclusions(ctx, cfg, conn, readClient)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	startBotSweep(ctx, cfg, conn)
+	startBotSweep(ctx, jobs, cfg, conn)
 
 	queue := webhook.NewQueue(engine.New(conn, engine.WithFilter(filter)), webhook.Options{})
 	queue.Start(ctx)
 
 	return queue, filter, nil
+}
+
+// stopJobs cancels the background jobs serve started and waits, up to
+// jobShutdownTimeout, for them to return.
+//
+// Giving up is logged rather than waited out: a job stuck on a request that
+// ignores cancellation should not hold the process past its grace period,
+// and the worst it costs is a lease left to expire on its own.
+func stopJobs(cancel context.CancelFunc, jobs *sync.WaitGroup) {
+	cancel()
+
+	stopped := make(chan struct{})
+
+	go func() {
+		jobs.Wait()
+		close(stopped)
+	}()
+
+	timer := time.NewTimer(jobShutdownTimeout)
+	defer timer.Stop()
+
+	select {
+	case <-stopped:
+	case <-timer.C:
+		zap.L().Warn("gave up waiting for background jobs to stop, any lease they hold expires on its own",
+			zap.Duration("waited", jobShutdownTimeout),
+		)
+	}
 }
 
 // drainQueue gives activity already accepted from GitLab a chance to be
@@ -909,12 +970,12 @@ func drainQueue(queue *webhook.Queue) {
 // authentication off nothing ever writes that table, and a periodic DELETE
 // against it would be pure noise. Expired sessions are already refused on
 // every request, so this is housekeeping rather than enforcement.
-func startSessionPruning(ctx context.Context, cfg *config.Config, readAPI *api.API) {
+func startSessionPruning(ctx context.Context, jobs *sync.WaitGroup, cfg *config.Config, readAPI *api.API) {
 	if cfg.AuthMode() != config.APIAuthGitLab {
 		return
 	}
 
-	go scheduler.Every(ctx, api.PruneInterval, metrics.Job("session_prune", func(ctx context.Context) error {
+	prune := metrics.Job("session_prune", func(ctx context.Context) error {
 		pruned, err := readAPI.PruneSessions(ctx)
 		if err != nil {
 			return fmt.Errorf("session pruning failed: %w", err)
@@ -925,8 +986,12 @@ func startSessionPruning(ctx context.Context, cfg *config.Config, readAPI *api.A
 		}
 
 		return nil
-	}), func(err error) {
-		zap.L().Error("session pruning failed", zap.Error(err))
+	})
+
+	jobs.Go(func() {
+		scheduler.Every(ctx, api.PruneInterval, prune, func(err error) {
+			zap.L().Error("session pruning failed", zap.Error(err))
+		})
 	})
 }
 
@@ -943,9 +1008,17 @@ func startSessionPruning(ctx context.Context, cfg *config.Config, readAPI *api.A
 // probes and keep the API down for no reason: nothing the server answers
 // depends on the sweep having finished, and the hooks it has registered
 // so far already deliver to a server that is listening. A failed first
-// sweep is logged rather than fatal, and the next tick retries it.
+// sweep is logged rather than fatal, and the next tick retries it; "live
+// ingestion active" is logged by whichever sweep is the first to succeed.
+//
+// Not being fatal means a configuration that can never work (group hooks
+// asked for on CE, a WEBHOOK_URL GitLab refuses) no longer crash-loops the
+// pod: it stays Ready, serves its API, and ingests nothing. So until a
+// sweep has succeeded, a failure is logged as exactly that, and the
+// webhooks_live metric stays 0 for an alert to catch.
 func startWebhookSync(
 	ctx context.Context,
+	jobs *sync.WaitGroup,
 	cfg *config.Config,
 	conn *gorm.DB,
 	readClient *gitlabclient.ReadClient,
@@ -953,6 +1026,10 @@ func startWebhookSync(
 	webhookURL string,
 	liveFrom time.Time,
 ) {
+	// Sweeps run one after another on the goroutine below, never
+	// concurrently, so this needs no synchronization.
+	var live bool
+
 	sweep := metrics.Job("webhook_reconcile", func(ctx context.Context) error {
 		hooks, err := bootstrap.ReconcileWebhooks(ctx, readClient, writeClient, conn, cfg, webhookURL)
 		if err != nil {
@@ -967,29 +1044,50 @@ func startWebhookSync(
 			zap.Int("hook_targets_skipped", hooks.Skipped),
 		)
 
-		return nil
-	})
-	onError := func(err error) {
-		zap.L().Error("webhook reconciliation failed", zap.Error(err))
-	}
+		if !live {
+			live = true
 
-	go func() {
-		zap.L().Info("registering event ingestion webhooks in the background")
-
-		err := sweep(ctx)
-
-		switch {
-		case err == nil:
+			metrics.SetWebhooksLive()
 			zap.L().Info("live ingestion active",
 				zap.Duration("uncovered_window", time.Since(liveFrom)),
 				zap.Time("history_walked_until", liveFrom),
 			)
-		case ctx.Err() == nil:
+		}
+
+		return nil
+	})
+	onError := func(err error) {
+		logSweepFailure(err, live)
+	}
+
+	jobs.Go(func() {
+		zap.L().Info("registering event ingestion webhooks in the background")
+
+		err := sweep(ctx)
+		if err != nil && ctx.Err() == nil {
 			onError(err)
 		}
 
 		scheduler.Every(ctx, webhookReconcileInterval, sweep, onError)
-	}()
+	})
+}
+
+// logSweepFailure logs a failed webhook sweep, louder while no sweep has
+// succeeded since startup: until one has, the server is Ready yet GitLab
+// delivers it nothing, and the log should say so rather than read like a
+// routine hourly hiccup.
+func logSweepFailure(err error, live bool) {
+	if !live {
+		zap.L().Error("webhook reconciliation failed and no sweep has succeeded since startup, "+
+			"so no event is being ingested; it is retried hourly",
+			zap.Duration("retry_in", webhookReconcileInterval),
+			zap.Error(err),
+		)
+
+		return
+	}
+
+	zap.L().Error("webhook reconciliation failed", zap.Error(err))
 }
 
 // startAchievementReconciliation launches the background job that keeps
@@ -999,12 +1097,13 @@ func startWebhookSync(
 // It stops when ctx is cancelled.
 func startAchievementReconciliation(
 	ctx context.Context,
+	jobs *sync.WaitGroup,
 	cfg *config.Config,
 	conn *gorm.DB,
 	writeClient *gitlabclient.WriteClient,
 	namespaceID int64,
 ) {
-	go scheduler.Every(ctx, achievementReconcileInterval, metrics.Job("achievement_reconcile", func(ctx context.Context) error {
+	reconcile := metrics.Job("achievement_reconcile", func(ctx context.Context) error {
 		hourly, err := bootstrap.RunHourlyReconciliation(ctx, writeClient, conn, namespaceID, cfg.AchievementsNamespace)
 		if err != nil {
 			return fmt.Errorf("achievement reconciliation failed: %w", err)
@@ -1023,8 +1122,12 @@ func startAchievementReconciliation(
 		)
 
 		return nil
-	}), func(err error) {
-		zap.L().Error("achievement reconciliation failed", zap.Error(err))
+	})
+
+	jobs.Go(func() {
+		scheduler.Every(ctx, achievementReconcileInterval, reconcile, func(err error) {
+			zap.L().Error("achievement reconciliation failed", zap.Error(err))
+		})
 	})
 }
 

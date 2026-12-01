@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -64,12 +65,12 @@ func applyExclusions(ctx context.Context, cfg *config.Config, conn *gorm.DB, loo
 //
 // It reads through a client paced like the backfill's, since on an
 // instance with history it is a lookup per user.
-func startBotSweep(ctx context.Context, cfg *config.Config, conn *gorm.DB) {
+func startBotSweep(ctx context.Context, jobs *sync.WaitGroup, cfg *config.Config, conn *gorm.DB) {
 	if !cfg.ExcludeBots {
 		return
 	}
 
-	go func() {
+	jobs.Go(func() {
 		err := metrics.Job("bot_sweep", func(ctx context.Context) error {
 			readClient, err := gitlabclient.NewReadClient(
 				cfg.GitLabURL,
@@ -97,5 +98,5 @@ func startBotSweep(ctx context.Context, cfg *config.Config, conn *gorm.DB) {
 		if err != nil && ctx.Err() == nil {
 			zap.L().Error("bot sweep failed, it runs again on the next start", zap.Error(err))
 		}
-	}()
+	})
 }
