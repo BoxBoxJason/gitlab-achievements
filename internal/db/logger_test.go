@@ -13,9 +13,7 @@ import (
 
 // TestLogger_NeverLogsBoundValues checks that a failed statement is logged
 // without its bound values.
-func TestLogger_NeverLogsBoundValues(t *testing.T) {
-	t.Parallel()
-
+func TestLogger_NeverLogsBoundValues(t *testing.T) { //nolint:paralleltest // replaces the process-wide zap logger
 	core, logs := observer.New(zapcore.DebugLevel)
 	restore := zap.ReplaceGlobals(zap.New(core))
 
@@ -50,9 +48,7 @@ func TestLogger_NeverLogsBoundValues(t *testing.T) {
 
 // TestLogger_RecordNotFoundIsSilent checks a lookup that finds nothing is
 // not reported at all: it is the ordinary answer for an unknown session.
-func TestLogger_RecordNotFoundIsSilent(t *testing.T) {
-	t.Parallel()
-
+func TestLogger_RecordNotFoundIsSilent(t *testing.T) { //nolint:paralleltest // replaces the process-wide zap logger
 	core, logs := observer.New(zapcore.DebugLevel)
 	restore := zap.ReplaceGlobals(zap.New(core))
 

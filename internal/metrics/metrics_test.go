@@ -100,6 +100,13 @@ func TestTransport_CountsStatusesAndTransportErrors(t *testing.T) {
 
 	rt := Transport("test-client", base)
 
+	codes := []string{"200", "429", "error"}
+	before := make(map[string]float64, len(codes))
+
+	for _, code := range codes {
+		before[code] = testutil.ToFloat64(gitlabRequests.WithLabelValues("test-client", http.MethodGet, code))
+	}
+
 	for range 3 {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://gitlab.example.com/api/v4/user", http.NoBody)
 
@@ -111,8 +118,8 @@ func TestTransport_CountsStatusesAndTransportErrors(t *testing.T) {
 		}
 	}
 
-	for _, code := range []string{"200", "429", "error"} {
-		if got := testutil.ToFloat64(gitlabRequests.WithLabelValues("test-client", http.MethodGet, code)); got != 1 {
+	for _, code := range codes {
+		if got := testutil.ToFloat64(gitlabRequests.WithLabelValues("test-client", http.MethodGet, code)) - before[code]; got != 1 {
 			t.Errorf("expected one request counted with code %s, got %v", code, got)
 		}
 	}
@@ -125,6 +132,9 @@ func TestJob_RecordsResultAndLastSuccess(t *testing.T) {
 	succeed := Job("test_job", func(context.Context) error { return nil })
 	fail := Job("test_job", func(context.Context) error { return failure })
 
+	successesBefore := testutil.ToFloat64(jobRuns.WithLabelValues("test_job", jobSuccess))
+	failuresBefore := testutil.ToFloat64(jobRuns.WithLabelValues("test_job", jobFailure))
+
 	err := succeed(t.Context())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -135,11 +145,11 @@ func TestJob_RecordsResultAndLastSuccess(t *testing.T) {
 		t.Fatalf("expected the task's error to be returned, got %v", err)
 	}
 
-	if got := testutil.ToFloat64(jobRuns.WithLabelValues("test_job", jobSuccess)); got != 1 {
+	if got := testutil.ToFloat64(jobRuns.WithLabelValues("test_job", jobSuccess)) - successesBefore; got != 1 {
 		t.Errorf("expected one success, got %v", got)
 	}
 
-	if got := testutil.ToFloat64(jobRuns.WithLabelValues("test_job", jobFailure)); got != 1 {
+	if got := testutil.ToFloat64(jobRuns.WithLabelValues("test_job", jobFailure)) - failuresBefore; got != 1 {
 		t.Errorf("expected one failure, got %v", got)
 	}
 

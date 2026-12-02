@@ -174,7 +174,8 @@ func (f *fixture) runnerAPI(t *testing.T, method, path string, body, out any) in
 		must(t, resp.Body.Close())
 	}()
 
-	if out != nil && resp.StatusCode < http.StatusMultipleChoices {
+	// A 204, such as /jobs/request with no job queued yet, has no body.
+	if out != nil && resp.StatusCode < http.StatusMultipleChoices && resp.StatusCode != http.StatusNoContent {
 		must(t, json.NewDecoder(resp.Body).Decode(out))
 	}
 

@@ -4,6 +4,7 @@ package cmd
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -85,8 +86,8 @@ func buildRootCmd(cfg *config.Config) *cobra.Command {
 		Long:    "Watches a self-hosted GitLab instance's activity and automatically awards GitLab Achievements to users.",
 		// Usage is not printed on errors, as flag defaults may hold secrets.
 		SilenceUsage: true,
-		// Execute prints the error itself, with the same treatment for
-		// every subcommand; letting cobra print it too only duplicates it.
+		// main prints the error Execute returns, for every subcommand;
+		// letting cobra print it too only duplicates it.
 		SilenceErrors: true,
 		// Inherited by every subcommand, none of which defines its own.
 		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
@@ -195,7 +196,7 @@ func openDatabase(cfg *config.Config) (*database, error) {
 
 	err = db.Migrate(conn)
 	if err != nil {
-		return nil, fmt.Errorf("failed to migrate database schema: %w", err)
+		return nil, errors.Join(fmt.Errorf("failed to migrate database schema: %w", err), sqlDB.Close())
 	}
 
 	return &database{conn: conn, sql: sqlDB}, nil
