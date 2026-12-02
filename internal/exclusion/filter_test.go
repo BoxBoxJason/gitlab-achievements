@@ -74,6 +74,8 @@ func loadUser(t *testing.T, conn *gorm.DB, gitlabUserID int64) *db.User {
 }
 
 func TestFilter_Check_AsksGitLabOnceAndCachesTheVerdict(t *testing.T) {
+	t.Parallel()
+
 	conn := openDB(t)
 	lookup := &fakeLookup{bots: map[int64]bool{7: true}}
 	filter := exclusion.NewFilter(conn, mustPolicy(t, true, nil, ""), lookup, true)
@@ -100,6 +102,8 @@ func TestFilter_Check_AsksGitLabOnceAndCachesTheVerdict(t *testing.T) {
 }
 
 func TestFilter_Check_FallsBackToTheUsernameWhenGitLabCannotAnswer(t *testing.T) {
+	t.Parallel()
+
 	conn := openDB(t)
 	lookup := &fakeLookup{err: errors.New("gitlab unreachable")}
 	filter := exclusion.NewFilter(conn, mustPolicy(t, true, nil, ""), lookup, true)
@@ -124,7 +128,9 @@ func TestFilter_Check_FallsBackToTheUsernameWhenGitLabCannotAnswer(t *testing.T)
 
 	lookup.err = nil
 
-	_, _ = filter.Check(t.Context(), 9, "alice")
+	if _, err = filter.Check(t.Context(), 9, "alice"); err != nil {
+		t.Fatal(err)
+	}
 
 	if lookup.calls != 3 {
 		t.Fatalf("expected an unchecked account to be asked about again, got %d calls", lookup.calls)
@@ -132,6 +138,8 @@ func TestFilter_Check_FallsBackToTheUsernameWhenGitLabCannotAnswer(t *testing.T)
 }
 
 func TestFilter_Apply_ReclassifiesUnderANewPolicy(t *testing.T) {
+	t.Parallel()
+
 	conn := openDB(t)
 
 	for _, user := range []db.User{
@@ -166,6 +174,8 @@ func TestFilter_Apply_ReclassifiesUnderANewPolicy(t *testing.T) {
 }
 
 func TestFilter_SweepBots_ClassifiesEveryUncheckedUser(t *testing.T) {
+	t.Parallel()
+
 	conn := openDB(t)
 
 	for id := int64(1); id <= 450; id++ {
@@ -193,79 +203,9 @@ func TestFilter_SweepBots_ClassifiesEveryUncheckedUser(t *testing.T) {
 	}
 }
 
-func TestFilter_OptOutAndBackIn(t *testing.T) {
-	conn := openDB(t)
-	filter := exclusion.NewFilter(conn, mustPolicy(t, true, nil, ""), nil, true)
-
-	err := filter.OptOut(t.Context(), 21, "dana")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	reason, optedOutAt, err := filter.Status(t.Context(), 21, "dana")
-	if err != nil || reason != exclusion.OptedOut || optedOutAt == nil {
-		t.Fatalf("expected dana to be opted out, got %q at %v (%v)", reason, optedOutAt, err)
-	}
-
-	checked, err := filter.Check(t.Context(), 21, "dana")
-	if err != nil || checked != exclusion.OptedOut {
-		t.Fatalf("expected activity from dana to be excluded, got %q (%v)", checked, err)
-	}
-
-	err = filter.OptIn(t.Context(), 21, "dana")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	reason, optedOutAt, err = filter.Status(t.Context(), 21, "dana")
-	if err != nil || reason != exclusion.Included || optedOutAt != nil {
-		t.Fatalf("expected dana to take part again, got %q at %v (%v)", reason, optedOutAt, err)
-	}
-}
-
-func TestFilter_OptOutDisabled(t *testing.T) {
-	conn := openDB(t)
-	filter := exclusion.NewFilter(conn, mustPolicy(t, true, nil, ""), nil, false)
-
-	err := filter.OptOut(t.Context(), 21, "dana")
-	if !errors.Is(err, exclusion.ErrOptOutDisabled) {
-		t.Fatalf("expected opt-out to be refused, got %v", err)
-	}
-
-	err = filter.OptIn(t.Context(), 21, "dana")
-	if err != nil {
-		t.Fatalf("expected opting back in to stay available, got %v", err)
-	}
-}
-
-func TestFilter_OptInCreatesNobody(t *testing.T) {
-	conn := openDB(t)
-	filter := exclusion.NewFilter(conn, mustPolicy(t, true, nil, ""), nil, true)
-
-	err := filter.OptIn(t.Context(), 21, "dana")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	var count int64
-
-	err = conn.Model(&db.User{}).Count(&count).Error
-	if err != nil || count != 0 {
-		t.Fatalf("expected opting in an unseen user to record nothing, got %d rows (%v)", count, err)
-	}
-}
-
-func TestFilter_StatusOfUnseenListedUser(t *testing.T) {
-	conn := openDB(t)
-	filter := exclusion.NewFilter(conn, mustPolicy(t, true, []string{"renovate"}, ""), nil, true)
-
-	reason, optedOutAt, err := filter.Status(t.Context(), 21, "renovate")
-	if err != nil || reason != exclusion.Configured || optedOutAt != nil {
-		t.Fatalf("expected an unseen listed user to be reported excluded, got %q at %v (%v)", reason, optedOutAt, err)
-	}
-}
-
 func TestFilter_CheckSkipsLookupForListedUser(t *testing.T) {
+	t.Parallel()
+
 	conn := openDB(t)
 	lookup := &fakeLookup{}
 	filter := exclusion.NewFilter(conn, mustPolicy(t, true, []string{"renovate"}, ""), lookup, true)
@@ -276,10 +216,11 @@ func TestFilter_CheckSkipsLookupForListedUser(t *testing.T) {
 	}
 }
 
-// TestFilter_Check_AppliesUsernameRulesWhateverTheID covers a payload naming
-// an actor ID no GitLab user has: there is no row to consult, but the
-// username rules must still hold rather than wave the activity through.
+// TestFilter_Check_AppliesUsernameRulesWhateverTheID checks that username
+// rules apply to an actor ID no GitLab user has.
 func TestFilter_Check_AppliesUsernameRulesWhateverTheID(t *testing.T) {
+	t.Parallel()
+
 	conn := openDB(t)
 	filter := exclusion.NewFilter(conn, mustPolicy(t, true, []string{"renovate"}, ""), nil, true)
 

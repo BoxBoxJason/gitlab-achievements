@@ -1,15 +1,6 @@
-// Package bootstrap self-configures everything this app needs on the
-// GitLab side: on startup it verifies both tokens actually have the access
-// they claim and idempotently creates/updates the achievement catalog, and
-// ReconcileWebhooks registers the webhooks that feed event ingestion.
-//
-// Run is strictly required: any failure there (bad permissions, a rejected
-// mutation) is returned to the caller, which is expected to fail the
-// process rather than serve traffic in a half-working state. The webhook
-// sweep is deliberately not part of it: it costs one request per group or
-// project on the instance, which on a large Free-tier instance means
-// minutes to hours, and nothing the server answers depends on it having
-// finished. The server runs it in the background instead.
+// Package bootstrap configures the GitLab side of the app: Run verifies the
+// tokens' access and reconciles the achievement catalog, and
+// ReconcileWebhooks registers the event ingestion webhooks.
 package bootstrap
 
 import (
@@ -38,26 +29,14 @@ type Client struct {
 type Report struct {
 	Achievements AchievementsReport
 	NamespaceID  int64
-	// ExpTotalsCorrected counts users whose stored EXP total had to be
-	// re-derived because the catalog changed what a tier they already hold
-	// is worth. It is zero on any run that didn't retune the catalog.
+	// ExpTotalsCorrected counts users whose stored EXP total was corrected
+	// after a definition's reward changed.
 	ExpTotalsCorrected int
 }
 
-// Run verifies permissions and idempotently reconciles the achievement
-// catalog against the configured GitLab instance. It does not register
-// webhooks: see ReconcileWebhooks, which the server runs in the background
-// once it is already serving.
-//
-// Only one process bootstraps a given database at a time; a second waits
-// its turn on a lease. The reconciliation decides what to create on GitLab
-// by looking at this database, so two concurrent passes both read "not
-// created yet" and both try to create it, which is exactly what a
-// deployment running its historical walk as a separate Job hits on a first
-// install. The lease is what keeps the two apart; achievement adoption (see
-// ReconcileAchievements) is the second line of defence, since a pass that
-// finds the achievements already on GitLab takes them over rather than
-// failing on "Name has already been taken".
+// Run verifies permissions and reconciles the achievement catalog. It does
+// not register webhooks (see ReconcileWebhooks). Runs are serialized by
+// db.BootstrapLease.
 func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config) (*Report, error) {
 	ctx, release, err := db.AcquireLease(ctx, conn, db.BootstrapLease, db.LeaseOptions{})
 	if err != nil {
@@ -88,26 +67,8 @@ func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config)
 	}, nil
 }
 
-// repairExpTotals re-derives every user's EXP total when a definition sync
-// changed one, and only then.
-//
-// A tier's EXP reward is stored on its definition, so retuning the catalog
-// silently changes what tiers users already hold are worth. The engine
-// keeps a total in step as awards land, but nothing about a retune awards
-// anything, so without this a user who earns nothing new keeps the total
-// the old catalog gave them indefinitely.
-//
-// Newly created definitions can't affect anyone: nobody holds an award for
-// an achievement that didn't exist a moment ago. Adopted ones can't either,
-// for the reverse reason: the achievement existed but this database had no
-// row for it, so no award in here references it yet, and the awards GitLab
-// holds against it are picked up by ReconcileAwards instead. Updated and
-// recreated ones can, so those are what trigger the sweep.
-//
-// This also covers the upgrade that introduced EXP: every pre-existing
-// definition row comes out of the migration worth nothing, so the first
-// sync after it reports them all as updated and every user's total is built
-// from scratch on that same startup.
+// repairExpTotals recomputes every user's EXP total when the definition
+// sync updated or recreated a definition.
 func repairExpTotals(ctx context.Context, conn *gorm.DB, achievements AchievementsReport) (int, error) {
 	if achievements.Updated == 0 && achievements.Recreated == 0 {
 		return 0, nil
@@ -125,26 +86,14 @@ func repairExpTotals(ctx context.Context, conn *gorm.DB, achievements Achievemen
 type HourlyReport struct {
 	Achievements AchievementsReport
 	Awards       AwardsReport
-	// ExpTotalsCorrected counts users whose stored EXP total had to be
-	// re-derived because a reconciled definition changed what a tier they
-	// already hold is worth.
+	// ExpTotalsCorrected counts users whose stored EXP total was corrected
+	// after a definition's reward changed.
 	ExpTotalsCorrected int
 }
 
-// RunHourlyReconciliation re-checks achievement existence and retries any
-// award GitLab hasn't yet confirmed. It is meant to be called on a
-// recurring ~1h cadence (see ReconcileWebhooks for the equivalent webhook
-// sweep), using the namespace ID resolved once by an earlier Run.
-// namespaceFullPath must be the same namespace the ID was resolved from
-// (cfg.AchievementsNamespace), since listing achievements is a GraphQL
-// lookup keyed by full path rather than numeric ID.
-//
-// The definition half runs under the bootstrap lease, the same one Run
-// takes, because it makes the same decisions: an hourly sweep overlapping a
-// backfill Job's bootstrap would otherwise create the same achievement
-// twice. The lease is given up before awards are delivered, which take
-// their own (see ReconcileAwards), so a long delivery doesn't hold up a
-// process waiting to bootstrap.
+// RunHourlyReconciliation reconciles the achievement definitions, under
+// db.BootstrapLease, then delivers pending awards (see ReconcileAwards).
+// namespaceID and namespaceFullPath identify the achievements namespace.
 func RunHourlyReconciliation(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, namespaceFullPath string) (*HourlyReport, error) {
 	achievements, corrected, err := reconcileDefinitions(ctx, write, conn, namespaceID, namespaceFullPath)
 	if err != nil {

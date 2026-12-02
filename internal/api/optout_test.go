@@ -20,14 +20,16 @@ func optOutAPI(t *testing.T, conn *gorm.DB, allow bool) *API {
 		t.Fatalf("failed to build policy: %v", err)
 	}
 
-	return mustNew(conn, Options{
+	return mustNew(conn, &Options{
 		Verifier:   &stubVerifier{identity: &gitlabclient.Identity{ID: 42, Username: "alice"}},
 		Exclusions: exclusion.NewFilter(conn, policy, nil, allow),
 	})
 }
 
-func send(api *API, method, path string, decorate ...func(*http.Request)) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, nil)
+func send(t *testing.T, api *API, method, path string, decorate ...func(*http.Request)) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), method, path, http.NoBody)
 	req.Header.Set("Authorization", "Bearer token")
 
 	for _, d := range decorate {
@@ -41,13 +43,15 @@ func send(api *API, method, path string, decorate ...func(*http.Request)) *httpt
 }
 
 func TestOptOut_HidesTheUserAndCanBeUndone(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedUser(t, conn, 42, "alice", 1350)
 	seedUser(t, conn, 17, "bob", 900)
 
 	api := optOutAPI(t, conn, true)
 
-	rec := send(api, http.MethodPost, OptOutPath)
+	rec := send(t, api, http.MethodPost, OptOutPath)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -57,40 +61,44 @@ func TestOptOut_HidesTheUserAndCanBeUndone(t *testing.T) {
 		t.Fatalf("unexpected status after opting out: %+v", status)
 	}
 
-	if rec := send(api, http.MethodGet, "/api/v1/users/alice"); rec.Code != http.StatusNotFound {
+	if rec = send(t, api, http.MethodGet, "/api/v1/users/alice"); rec.Code != http.StatusNotFound {
 		t.Errorf("expected an opted-out user to be a 404, got %d", rec.Code)
 	}
 
-	board := decode[Leaderboard](t, send(api, http.MethodGet, "/api/v1/leaderboard"))
+	board := decode[Leaderboard](t, send(t, api, http.MethodGet, "/api/v1/leaderboard"))
 	if len(board.Entries) != 1 || board.Entries[0].Username != "bob" || board.Entries[0].Rank != 1 {
 		t.Errorf("expected only bob on the leaderboard, got %+v", board.Entries)
 	}
 
-	rec = send(api, http.MethodDelete, OptOutPath)
+	rec = send(t, api, http.MethodDelete, OptOutPath)
 	if rec.Code != http.StatusOK || decode[OptOutStatus](t, rec).OptedOut {
 		t.Fatalf("expected opting back in to succeed, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	if rec := send(api, http.MethodGet, "/api/v1/users/alice"); rec.Code != http.StatusOK {
+	if rec = send(t, api, http.MethodGet, "/api/v1/users/alice"); rec.Code != http.StatusOK {
 		t.Errorf("expected alice to be visible again, got %d", rec.Code)
 	}
 }
 
 func TestOptOut_RefusedWhenDisabled(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	api := optOutAPI(t, conn, false)
 
-	if rec := send(api, http.MethodPost, OptOutPath); rec.Code != http.StatusForbidden {
+	if rec := send(t, api, http.MethodPost, OptOutPath); rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d", rec.Code)
 	}
 
-	status := decode[OptOutStatus](t, send(api, http.MethodGet, OptOutPath))
+	status := decode[OptOutStatus](t, send(t, api, http.MethodGet, OptOutPath))
 	if status.Allowed {
 		t.Errorf("expected the status to say opting out is not allowed, got %+v", status)
 	}
 }
 
 func TestOptOut_UnavailableWithoutAuthentication(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 
 	policy, err := exclusion.NewPolicy(true, nil, "")
@@ -98,18 +106,20 @@ func TestOptOut_UnavailableWithoutAuthentication(t *testing.T) {
 		t.Fatalf("failed to build policy: %v", err)
 	}
 
-	api := mustNew(conn, Options{Exclusions: exclusion.NewFilter(conn, policy, nil, true)})
+	api := mustNew(conn, &Options{Exclusions: exclusion.NewFilter(conn, policy, nil, true)})
 
-	if rec := send(api, http.MethodPost, OptOutPath); rec.Code != http.StatusNotFound {
+	if rec := send(t, api, http.MethodPost, OptOutPath); rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 without authentication, got %d", rec.Code)
 	}
 }
 
 func TestOptOut_RefusesACrossOriginBrowserRequest(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	api := optOutAPI(t, conn, true)
 
-	rec := send(api, http.MethodPost, OptOutPath, func(req *http.Request) {
+	rec := send(t, api, http.MethodPost, OptOutPath, func(req *http.Request) {
 		req.Header.Set("Sec-Fetch-Site", "cross-site")
 		req.Header.Set("Origin", "https://evil.example.com")
 	})
@@ -124,6 +134,8 @@ func TestOptOut_RefusesACrossOriginBrowserRequest(t *testing.T) {
 }
 
 func TestLeaderboard_LeavesOutExcludedUsers(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedUser(t, conn, 1, "alice", 100)
 	botID := seedUser(t, conn, 2, "project_5_bot_abc", 9000)

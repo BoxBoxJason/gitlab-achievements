@@ -11,7 +11,7 @@ import (
 // readVerifier is the subset of gitlabclient.ReadClient permission
 // verification needs.
 type readVerifier interface {
-	CurrentUser(options ...gitlab.RequestOptionFunc) (*gitlab.User, error)
+	Authenticate(options ...gitlab.RequestOptionFunc) error
 	GetGroup(gid any, opt *gitlab.GetGroupOptions, options ...gitlab.RequestOptionFunc) (*gitlab.Group, error)
 }
 
@@ -22,23 +22,14 @@ type writeVerifier interface {
 	GetNamespaceMember(gid any, userID int64, options ...gitlab.RequestOptionFunc) (*gitlab.GroupMember, error)
 }
 
-// verifyPermissions checks that the read and write tokens actually have the
-// access this app claims to need, and resolves namespacePath to its
-// numeric namespace ID along the way:
-//
-//   - the read token must authenticate and be able to read the achievements
-//     namespace
-//   - the write token must authenticate, belong to an instance admin
-//     (required to enumerate every group and project on the instance and to
-//     manage webhooks across them), and hold at least Maintainer on the
-//     achievements namespace (required to create/update achievements)
-//
-// Every problem found is reported together, not just the first one, so an
-// operator can fix a misconfiguration in a single pass.
+// verifyPermissions checks the tokens' access and resolves namespacePath to
+// its namespace ID. The read token must authenticate and read the
+// namespace; the write token must belong to an instance admin with at least
+// Maintainer on the namespace. Every problem found is reported.
 func verifyPermissions(ctx context.Context, read readVerifier, write writeVerifier, namespacePath string) (int64, error) {
 	var errs []error
 
-	_, err := read.CurrentUser(gitlab.WithContext(ctx))
+	err := read.Authenticate(gitlab.WithContext(ctx))
 	if err != nil {
 		errs = append(errs, fmt.Errorf("read token: %w", err))
 	}
@@ -56,9 +47,9 @@ func verifyPermissions(ctx context.Context, read readVerifier, write writeVerifi
 	}
 
 	if namespace != nil && writeUser != nil {
-		member, err := write.GetNamespaceMember(namespace.ID, writeUser.ID, gitlab.WithContext(ctx))
-		if err != nil {
-			errs = append(errs, fmt.Errorf("write token: failed to verify role on namespace %q: %w", namespacePath, err))
+		member, memberErr := write.GetNamespaceMember(namespace.ID, writeUser.ID, gitlab.WithContext(ctx))
+		if memberErr != nil {
+			errs = append(errs, fmt.Errorf("write token: failed to verify role on namespace %q: %w", namespacePath, memberErr))
 		} else if member.AccessLevel < gitlab.MaintainerPermissions {
 			errs = append(errs, fmt.Errorf(
 				"write token: user %q has access level %d on namespace %q, need at least Maintainer (%d)",

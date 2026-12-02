@@ -8,15 +8,19 @@ import (
 )
 
 func TestWithRateLimit_PacesRequests(t *testing.T) {
+	t.Parallel()
+
 	var served int
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		served++
 
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"id": 1, "username": "bot"}`)) //nolint:errcheck // test server
+		if _, err := w.Write([]byte(`{"id": 1, "username": "bot"}`)); err != nil {
+			t.Error(err)
+		}
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 
 	const perSecond = 20.0
 
@@ -28,7 +32,7 @@ func TestWithRateLimit_PacesRequests(t *testing.T) {
 	start := time.Now()
 
 	for range 3 {
-		if _, err := client.CurrentUser(); err != nil {
+		if err = client.Authenticate(); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 	}
@@ -48,11 +52,15 @@ func TestWithRateLimit_PacesRequests(t *testing.T) {
 }
 
 func TestWithRateLimit_ClampsBurstToUsable(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"id": 1, "username": "bot"}`)) //nolint:errcheck // test server
+		if _, err := w.Write([]byte(`{"id": 1, "username": "bot"}`)); err != nil {
+			t.Error(err)
+		}
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 
 	// A limiter built with a zero burst admits nothing at all, so the
 	// option has to clamp rather than deadlock the caller.
@@ -61,7 +69,7 @@ func TestWithRateLimit_ClampsBurstToUsable(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if _, err := client.CurrentUser(); err != nil {
+	if err = client.Authenticate(); err != nil {
 		t.Fatalf("expected the request to be admitted, got: %v", err)
 	}
 }

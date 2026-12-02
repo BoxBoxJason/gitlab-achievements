@@ -12,26 +12,17 @@ import (
 )
 
 const (
-	// dayLayout is the calendar-day form db.ActivityDay.Date is kept in.
-	dayLayout = "2006-01-02"
-	// nightOwlUntilHour ends the small hours: activity from midnight up to
-	// this hour makes the day a night-owl day.
+	// dayLayout is the format of db.ActivityDay.Date.
+	dayLayout = time.DateOnly
+	// nightOwlUntilHour is the hour before which activity makes a
+	// night-owl day.
 	nightOwlUntilHour = 5
-	// earlyBirdUntilHour ends the early morning, which starts where the
-	// small hours end. The two windows don't overlap, so no single moment
-	// is both.
+	// earlyBirdUntilHour is the hour before which activity from
+	// nightOwlUntilHour onwards makes an early-bird day.
 	earlyBirdUntilHour = 8
 )
 
-// dayCriteria are the criteria derived from which days a user was active
-// rather than from a running total of events.
-//
-// They are recomputed from the db.ActivityDay set rather than incremented,
-// because none of them is a sum of events: two commits on one afternoon are
-// one active day, and a streak can be extended by a day landing between two
-// existing ones, which no forward-only counter could notice. Recomputing
-// also makes them immune to the order activity arrives in, which the
-// project-by-project backfill offers no guarantees about.
+// dayCriteria are the criteria recomputed from a user's db.ActivityDay set.
 //
 //nolint:gochecknoglobals // a package-level lookup table, read-only after init
 var dayCriteria = []string{
@@ -60,29 +51,37 @@ func (t dayTotals) value(criteriaKey string) int64 {
 		return t.nightOwl
 	case catalog.CriteriaEarlyBirdDays:
 		return t.earlyBird
+	default:
+		return 0
 	}
-
-	return 0
 }
 
-// recordActivityDay marks the calendar day occurredAt falls on as one the
-// user was active on, latching on the night-owl and early-bird flags if the
-// time of day calls for it.
-//
-// It reports whether anything actually changed, so the caller only pays for
-// recomputing the derived criteria on the events that could move them:
-// after the first event of a day, every other event that day is a no-op.
-//
-// Activity with no usable timestamp is ignored rather than attributed to
-// today: dating years-old history to the day the backfill ran would invent
-// streaks that never happened.
+// clockWindow is the part of the day a moment falls in.
+type clockWindow struct {
+	nightOwl  bool
+	earlyBird bool
+}
+
+// clockWindowOf returns the clock window occurredAt falls in.
+func clockWindowOf(occurredAt time.Time) clockWindow {
+	hour := occurredAt.Hour()
+
+	return clockWindow{
+		nightOwl:  hour < nightOwlUntilHour,
+		earlyBird: hour >= nightOwlUntilHour && hour < earlyBirdUntilHour,
+	}
+}
+
+// recordActivityDay marks the day occurredAt falls on as active for the
+// user, setting its night-owl and early-bird flags as needed. It reports
+// whether the stored day set changed. A zero occurredAt is ignored.
 func recordActivityDay(txn *gorm.DB, userID int64, occurredAt time.Time) (bool, error) {
 	if occurredAt.IsZero() {
 		return false, nil
 	}
 
 	date := occurredAt.Format(dayLayout)
-	nightOwl, earlyBird := clockWindows(occurredAt)
+	window := clockWindowOf(occurredAt)
 
 	var day db.ActivityDay
 
@@ -90,7 +89,7 @@ func recordActivityDay(txn *gorm.DB, userID int64, occurredAt time.Time) (bool, 
 
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		day = db.ActivityDay{UserID: userID, Date: date, NightOwl: nightOwl, EarlyBird: earlyBird}
+		day = db.ActivityDay{UserID: userID, Date: date, NightOwl: window.nightOwl, EarlyBird: window.earlyBird}
 
 		err = txn.Create(&day).Error
 		if err != nil {
@@ -100,29 +99,20 @@ func recordActivityDay(txn *gorm.DB, userID int64, occurredAt time.Time) (bool, 
 		return true, nil
 	case err != nil:
 		return false, fmt.Errorf("failed to load activity on %s for user %d: %w", date, userID, err)
+	default:
+		return latchClockWindow(txn, &day, window)
 	}
-
-	return latchClockWindows(txn, &day, nightOwl, earlyBird)
 }
 
-// clockWindows reports which of the two notable parts of the clock a moment
-// falls in. They are exclusive of each other, so no single event both
-// counts as burning the midnight oil and as being up with the lark.
-func clockWindows(occurredAt time.Time) (nightOwl, earlyBird bool) {
-	hour := occurredAt.Hour()
-
-	return hour < nightOwlUntilHour, hour >= nightOwlUntilHour && hour < earlyBirdUntilHour
-}
-
-// latchClockWindows turns on whichever flags a known day is missing,
-// reporting whether it had to change anything.
-func latchClockWindows(txn *gorm.DB, day *db.ActivityDay, nightOwl, earlyBird bool) (bool, error) {
-	if (!nightOwl || day.NightOwl) && (!earlyBird || day.EarlyBird) {
+// latchClockWindow sets whichever of the window's flags the day is missing,
+// reporting whether it changed anything.
+func latchClockWindow(txn *gorm.DB, day *db.ActivityDay, window clockWindow) (bool, error) {
+	if (!window.nightOwl || day.NightOwl) && (!window.earlyBird || day.EarlyBird) {
 		return false, nil
 	}
 
-	day.NightOwl = day.NightOwl || nightOwl
-	day.EarlyBird = day.EarlyBird || earlyBird
+	day.NightOwl = day.NightOwl || window.nightOwl
+	day.EarlyBird = day.EarlyBird || window.earlyBird
 
 	err := txn.Model(day).Updates(map[string]any{"night_owl": day.NightOwl, "early_bird": day.EarlyBird}).Error
 	if err != nil {
@@ -132,15 +122,8 @@ func latchClockWindows(txn *gorm.DB, day *db.ActivityDay, nightOwl, earlyBird bo
 	return true, nil
 }
 
-// computeDayTotals reduces a user's whole activity-day set to the values
-// its criteria are earned off.
-//
-// The streak it reports is the longest run the user ever managed, not the
-// run they happen to be on. A GitLab achievement, once awarded, is not
-// taken back, so a criteria that can fall as well as rise would award a
-// tier the first time it was reached and mean nothing ever after. The
-// longest run is also the only answer a backfill of years-old history can
-// honestly give: "currently" is not a property of 2019.
+// computeDayTotals reduces a user's activity-day set to the values of the
+// day-derived criteria. The streak is the longest run of consecutive days.
 func computeDayTotals(txn *gorm.DB, userID int64) (dayTotals, error) {
 	var days []db.ActivityDay
 
@@ -156,7 +139,9 @@ func computeDayTotals(txn *gorm.DB, userID int64) (dayTotals, error) {
 		previous time.Time
 	)
 
-	for _, day := range days {
+	for i := range days {
+		day := &days[i]
+
 		if day.NightOwl {
 			totals.nightOwl++
 		}

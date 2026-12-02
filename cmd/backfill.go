@@ -22,19 +22,12 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/metrics"
 )
 
-// readRequestBurst is how many requests the rate limiter in front of an
-// instance-wide read sweep — the historical backfill, and the periodic
-// reconciliation pass — lets through back to back. Kept at 1 so
-// --backfill-rate describes the instantaneous rate and not just the
-// long-run average: a burst would let the sweep arrive in spikes, which is
-// exactly what a shared instance notices.
+// readRequestBurst is the rate limiter burst of instance-wide read sweeps
+// (backfill and reconciliation).
 const readRequestBurst = 1
 
 // buildBackfillCmd builds the subcommand that walks the instance's history
-// once and exits, for operators who would rather the cold start be its own
-// job (a Kubernetes Job, a one-off container) than something a serving pod
-// does in the background. Pair it with `--backfill=off` on the serving
-// deployment so the two don't both walk.
+// once and exits.
 func buildBackfillCmd(cfg *config.Config) *cobra.Command {
 	return &cobra.Command{
 		Use:   "backfill",
@@ -53,12 +46,9 @@ func buildBackfillCmd(cfg *config.Config) *cobra.Command {
 	}
 }
 
-// runBackfill is the `backfill` subcommand's entry point: the same startup
-// sequence the server performs, followed by the walk instead of serving.
-//
-// Unlike the serving process, this ignores --backfill=off: invoking the
-// subcommand is itself the instruction to run. The flag still selects
-// whether the completion watermark is honored (auto) or bypassed (force).
+// runBackfill is the `backfill` subcommand's entry point: the server's
+// startup sequence, then the walk. It runs regardless of --backfill=off;
+// --backfill=force bypasses the completion watermark.
 func runBackfill(cfg *config.Config) error {
 	err := cfg.Validate()
 	if err != nil {
@@ -75,17 +65,21 @@ func runBackfill(cfg *config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	conn, sqlDB, err := openDatabase(cfg)
+	database, err := openDatabase(cfg)
 	if err != nil {
 		return err
 	}
 
-	defer sqlDB.Close() //nolint:errcheck // ignore close errors on exit
+	defer database.close()
 
-	_, writeClient, _, err := bootstrapApp(ctx, cfg, conn)
+	conn := database.conn
+
+	app, err := bootstrapApp(ctx, cfg, conn)
 	if err != nil {
 		return err
 	}
+
+	writeClient := app.write
 
 	// See runReconcile: the awards this run delivers must not reach a user
 	// listed since the server last started.
@@ -94,21 +88,13 @@ func runBackfill(cfg *config.Config) error {
 		return err
 	}
 
-	// No ceiling: a one-off walk is not running alongside this process's own
-	// event ingestion, so there is no live path for it to overlap with. If a
-	// serving instance is ingesting at the same time, the activity they both
-	// see is the little that happens during the walk itself.
+	// A one-off walk has no ceiling.
 	return executeBackfill(ctx, cfg, conn, writeClient, time.Time{}, forceBackfill(cfg))
 }
 
 // startBackfill runs the historical walk in the background of the serving
-// process, unless the operator turned it off.
-//
-// It deliberately does not block startup: a first walk of a large instance
-// can take hours, and holding the HTTP server back that long would mean
-// failing readiness probes and rejecting the webhook deliveries that are
-// the app's actual job. A failure is logged rather than fatal, because the
-// walk persists its cursor as it goes: the next start resumes it.
+// process, unless --backfill=off. Failures are logged; the next start
+// resumes the walk.
 func startBackfill(
 	ctx context.Context,
 	jobs *sync.WaitGroup,
@@ -133,13 +119,8 @@ func startBackfill(
 	})
 }
 
-// executeBackfill walks the instance's history through the achievement
-// engine, then delivers whatever awards it produced.
-//
-// The walk gets a read client of its own rather than reusing the one
-// bootstrap and the readiness probe share, so the rate cap applies to the
-// heavy workload only: a readiness check shouldn't have to queue behind a
-// backfill's request budget.
+// executeBackfill walks the instance's history through the engine, with a
+// rate-limited read client of its own, then delivers the resulting awards.
 func executeBackfill(
 	ctx context.Context,
 	cfg *config.Config,
@@ -214,16 +195,8 @@ func logBackfillReport(report *backfill.Report, stats engine.Stats) {
 	)
 }
 
-// deliverPendingAwards pushes the awards a read-side sweep recorded locally
-// to GitLab straight away, rather than leaving them for the hourly award
-// reconciliation to pick up. The engine records awards without calling
-// GitLab (see its package doc), so without this a sweep that finished
-// seconds after a reconciliation tick would sit invisible for an hour, and
-// a one-off `backfill` or `reconcile` run would exit before ever delivering
-// them.
-//
-// source names the sweep in the log line, since the two share this and a
-// reader should be able to tell which one earned what.
+// deliverPendingAwards delivers the awards a read sweep recorded to GitLab.
+// source names the sweep in the log.
 func deliverPendingAwards(ctx context.Context, writeClient *gitlabclient.WriteClient, conn *gorm.DB, source string) error {
 	awards, err := bootstrap.ReconcileAwards(ctx, writeClient, conn)
 	if err != nil {

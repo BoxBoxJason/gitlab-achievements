@@ -31,6 +31,8 @@ func expFor(t *testing.T, conn *gorm.DB, gitlabUserID int64) int64 {
 }
 
 func TestProcess_PaysEveryTierEarned(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 10, exp: 5}, tier{threshold: 100, exp: 20})
 	eng := New(conn)
@@ -47,6 +49,8 @@ func TestProcess_PaysEveryTierEarned(t *testing.T) {
 }
 
 func TestProcess_PaysATierOnlyOnce(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 2, exp: 5})
 	eng := New(conn)
@@ -64,6 +68,8 @@ func TestProcess_PaysATierOnlyOnce(t *testing.T) {
 }
 
 func TestProcess_PaysNothingForAnEventThatEarnsNothing(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 10, exp: 5})
 	eng := New(conn)
@@ -72,14 +78,15 @@ func TestProcess_PaysNothingForAnEventThatEarnsNothing(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	// The user exists and has progress, but has earned nothing yet: zero
-	// EXP and "no such user" are different answers (see the HTTP API).
+	// The user exists with progress but no awards.
 	if got := expFor(t, conn, 100); got != 0 {
 		t.Errorf("expected no EXP below the threshold, got %d", got)
 	}
 }
 
 func TestProcess_ReplayedActivityDoesNotPayTwice(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 1, exp: 5})
 	eng := New(conn)
@@ -98,6 +105,8 @@ func TestProcess_ReplayedActivityDoesNotPayTwice(t *testing.T) {
 }
 
 func TestProcess_PaysForDayDerivedTiers(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaActiveDays, tier{threshold: 2, exp: 9})
 	eng := New(conn)
@@ -115,6 +124,8 @@ func TestProcess_PaysForDayDerivedTiers(t *testing.T) {
 }
 
 func TestProcess_ExpIsPerUser(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 1, exp: 5}, tier{threshold: 10, exp: 20})
 	eng := New(conn)
@@ -125,7 +136,7 @@ func TestProcess_ExpIsPerUser(t *testing.T) {
 	bob.ActorID = 200
 	bob.ActorUsername = "bob"
 
-	for _, event := range []activity.Event{alice, bob} {
+	for _, event := range []*activity.Event{alice, bob} {
 		if err := eng.Process(t.Context(), event); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -141,9 +152,8 @@ func TestProcess_ExpIsPerUser(t *testing.T) {
 }
 
 func TestProcess_KeepsTheTotalAgreeingWithAFreshRecompute(t *testing.T) {
-	// The total the engine maintains as awards land and the total a repair
-	// run derives from the awards held are the same number by construction;
-	// this is what pins that they stay one code path.
+	t.Parallel()
+
 	conn := testConn(t)
 	seedDefinitions(t, conn, catalog.CriteriaCommits, 1, 5, 10, 50)
 	seedDefinitions(t, conn, catalog.CriteriaActiveDays, 1, 2, 3)
@@ -171,9 +181,9 @@ func TestProcess_KeepsTheTotalAgreeingWithAFreshRecompute(t *testing.T) {
 }
 
 func TestRecomputeEXP_CountsSupersededTiers(t *testing.T) {
-	// Only a user's top tier per criteria is shown on their GitLab profile.
-	// The lower ones are hidden, not unearned, so hiding must not quietly
-	// deduct what they paid.
+	t.Parallel()
+
+	// Hiding superseded tiers on the GitLab profile does not remove their EXP.
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 1, exp: 5}, tier{threshold: 10, exp: 20})
 	eng := New(conn)
@@ -193,10 +203,8 @@ func TestRecomputeEXP_CountsSupersededTiers(t *testing.T) {
 }
 
 func TestRecomputeEXP_CountsAwardsWhateverTheirDeliveryStatus(t *testing.T) {
-	// An award GitLab hasn't accepted yet, or rejected, is still a tier
-	// this app decided was earned. Delivery is reconciliation's problem;
-	// making EXP depend on it would make a user's total wobble with the
-	// instance's availability.
+	t.Parallel()
+
 	conn := testConn(t)
 	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 1, exp: 5}, tier{threshold: 10, exp: 20})
 	eng := New(conn)
@@ -225,118 +233,5 @@ func TestRecomputeEXP_CountsAwardsWhateverTheirDeliveryStatus(t *testing.T) {
 
 	if total != 25 {
 		t.Errorf("expected both awards to count for 25 EXP, got %d", total)
-	}
-}
-
-func TestRecomputeAll_PicksUpARetunedCatalog(t *testing.T) {
-	conn := testConn(t)
-	definitions := seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 1, exp: 5})
-	eng := New(conn)
-
-	if err := eng.Process(t.Context(), commitEvent("project_event:1:commit", 1)); err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	// A release retunes what the tier is worth. Nobody earns anything for
-	// it, so only a sweep can bring the holders' totals along.
-	if err := conn.Model(&definitions[0]).Update("exp_reward", 50).Error; err != nil {
-		t.Fatalf("failed to retune the definition: %v", err)
-	}
-
-	corrected, err := RecomputeAll(t.Context(), conn)
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if corrected != 1 {
-		t.Errorf("expected 1 user's total to be corrected, got %d", corrected)
-	}
-
-	if got := expFor(t, conn, 100); got != 50 {
-		t.Errorf("expected the retuned reward to be reflected as 50 EXP, got %d", got)
-	}
-}
-
-func TestRecomputeAll_LeavesCorrectTotalsAlone(t *testing.T) {
-	conn := testConn(t)
-	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 1, exp: 5})
-	eng := New(conn)
-
-	if err := eng.Process(t.Context(), commitEvent("project_event:1:commit", 1)); err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	corrected, err := RecomputeAll(t.Context(), conn)
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if corrected != 0 {
-		t.Errorf("expected an already-correct total to be left alone, got %d corrections", corrected)
-	}
-}
-
-func TestRecomputeAll_ClearsATotalWithNoAwardsBehindIt(t *testing.T) {
-	// A total is a cache of what the awards add up to, so a user holding
-	// none settles at zero rather than keeping whatever was last written.
-	conn := testConn(t)
-
-	user := appdb.User{GitLabUserID: 100, Username: "alice", ExpTotal: 999}
-	if err := conn.Create(&user).Error; err != nil {
-		t.Fatalf("failed to seed user: %v", err)
-	}
-
-	corrected, err := RecomputeAll(t.Context(), conn)
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if corrected != 1 {
-		t.Errorf("expected the stale total to be corrected, got %d corrections", corrected)
-	}
-
-	if got := expFor(t, conn, 100); got != 0 {
-		t.Errorf("expected a user with no awards to hold 0 EXP, got %d", got)
-	}
-}
-
-func TestRecomputeAll_ScopesEachUsersTotalToTheirOwnAwards(t *testing.T) {
-	conn := testConn(t)
-	seedTiers(t, conn, catalog.CriteriaCommits, tier{threshold: 1, exp: 5}, tier{threshold: 10, exp: 20})
-	eng := New(conn)
-
-	alice := commitEvent("project_event:1:commit", 10)
-
-	bob := commitEvent("project_event:2:commit", 1)
-	bob.ActorID = 200
-	bob.ActorUsername = "bob"
-
-	for _, event := range []activity.Event{alice, bob} {
-		if err := eng.Process(t.Context(), event); err != nil {
-			t.Fatalf("expected no error, got: %v", err)
-		}
-	}
-
-	// Wipe both totals so the sweep has to rebuild them from the awards.
-	wipe := conn.Session(&gorm.Session{AllowGlobalUpdate: true})
-	if err := wipe.Model(&appdb.User{}).Update("exp_total", 0).Error; err != nil {
-		t.Fatalf("failed to clear totals: %v", err)
-	}
-
-	corrected, err := RecomputeAll(t.Context(), conn)
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if corrected != 2 {
-		t.Errorf("expected both users' totals to be rebuilt, got %d corrections", corrected)
-	}
-
-	if got := expFor(t, conn, 100); got != 25 {
-		t.Errorf("expected alice to hold 25 EXP, got %d", got)
-	}
-
-	if got := expFor(t, conn, 200); got != 5 {
-		t.Errorf("expected bob to hold 5 EXP, got %d", got)
 	}
 }

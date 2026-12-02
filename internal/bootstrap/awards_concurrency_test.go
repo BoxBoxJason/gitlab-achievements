@@ -23,7 +23,7 @@ func fileConn(t *testing.T) *gorm.DB {
 		t.Fatalf("failed to open the test database: %v", err)
 	}
 
-	if err := appdb.Migrate(conn); err != nil {
+	if err = appdb.Migrate(conn); err != nil {
 		t.Fatalf("failed to migrate the test database: %v", err)
 	}
 
@@ -53,11 +53,9 @@ func (g *gatedAwardWriter) AwardAchievement(achievementID, userID int64, opt *gi
 	return g.fakeAchievementWriter.AwardAchievement(achievementID, userID, opt, options...)
 }
 
-// TestReconcileAwards_OverlappingPassesAwardOnce is the regression guard for
-// passes scheduled independently of each other (the hourly sweep beside a
-// backfill's delivery, say): the second must wait for the first rather than
-// read GitLab's holdings before the first has recorded what it awarded.
-func TestReconcileAwards_OverlappingPassesAwardOnce(t *testing.T) {
+// TestReconcileAwards_OverlappingPassesAwardOnce checks that concurrent
+// passes do not award the same tier twice.
+func TestReconcileAwards_OverlappingPassesAwardOnce(t *testing.T) { //nolint:paralleltest // replaces the package-wide awardsLeaseOptions
 	previous := awardsLeaseOptions
 	awardsLeaseOptions = appdb.LeaseOptions{Retry: 10 * time.Millisecond}
 
@@ -73,7 +71,7 @@ func TestReconcileAwards_OverlappingPassesAwardOnce(t *testing.T) {
 
 	user := seedUser(t, conn, fake, "alice", 100)
 	def := seedTier(t, conn, "commits", 1, 9)
-	award := seedAward(t, conn, user, def, appdb.AwardStatusPending)
+	award := seedAward(t, conn, user.ID, def.ID, appdb.AwardStatusPending)
 
 	var wg sync.WaitGroup
 
@@ -148,12 +146,14 @@ func (r *racingAwardWriter) AwardAchievement(achievementID, userID int64, opt *g
 // line of defence: a pass whose award lands after somebody else recorded
 // one must not overwrite their ID, and must take its own duplicate back.
 func TestReconcileAwards_LeavesARowAnotherWriterRecorded(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	fake := &fakeAchievementWriter{}
 
 	user := seedUser(t, conn, fake, "alice", 100)
 	def := seedTier(t, conn, "commits", 1, 9)
-	award := seedAward(t, conn, user, def, appdb.AwardStatusPending)
+	award := seedAward(t, conn, user.ID, def.ID, appdb.AwardStatusPending)
 
 	write := &racingAwardWriter{fakeAchievementWriter: fake, conn: conn, awardID: award.ID}
 

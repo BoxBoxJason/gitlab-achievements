@@ -18,9 +18,6 @@ func (c *ReadClient) GetPipeline(pid any, pipeline int64, options ...gitlab.Requ
 }
 
 // ListProjectPipelines iterates every pipeline in a project matching opt.
-// Set opt.Pagination = "keyset" to use keyset pagination for large
-// projects; the iterator follows whichever pagination style the response
-// returns.
 func (c *ReadClient) ListProjectPipelines(pid any, opt *gitlab.ListProjectPipelinesOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.PipelineInfo, error] {
 	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.PipelineInfo, *gitlab.Response, error) {
 		return c.raw.Pipelines.ListProjectPipelines(pid, opt, withExtra(options, reqOpts...)...)
@@ -28,21 +25,16 @@ func (c *ReadClient) ListProjectPipelines(pid any, opt *gitlab.ListProjectPipeli
 }
 
 // previousPipelineScan bounds how many older pipelines on a ref
-// LastPipelineOutcome looks through for one that finished. Canceled,
-// skipped and manual pipelines in between are passed over, but a ref with
-// a long run of them is not worth paging through history for.
+// LastPipelineOutcome looks through.
 const previousPipelineScan = 50
 
-// previousPipelinePage is the page size LastPipelineOutcome asks for. The
-// answer is nearly always the pipeline right before, so a small page is
-// one cheap request rather than a hundred records nobody reads.
+// previousPipelinePage is the page size LastPipelineOutcome requests.
 const previousPipelinePage = 20
 
-// LastPipelineOutcome reports how the most recent pipeline on ref before
-// beforeID ended: gitlab.Success or gitlab.Failed, whichever it finished
-// with. Pipelines that ended neither way (canceled, skipped, still running)
-// are passed over. It reports an empty status when no earlier pipeline on
-// the ref finished, within previousPipelineScan of it.
+// LastPipelineOutcome reports how the most recent finished pipeline on ref
+// before beforeID ended: gitlab.Success or gitlab.Failed. Canceled, skipped
+// and running pipelines are skipped. It reports an empty status when none is
+// found within previousPipelineScan pipelines.
 func (c *ReadClient) LastPipelineOutcome(pid any, ref string, beforeID int64, options ...gitlab.RequestOptionFunc) (gitlab.BuildStateValue, error) {
 	opt := &gitlab.ListProjectPipelinesOptions{
 		ListOptions: gitlab.ListOptions{PerPage: previousPipelinePage},
@@ -62,11 +54,9 @@ func (c *ReadClient) LastPipelineOutcome(pid any, ref string, beforeID int64, op
 			continue
 		}
 
-		switch status := gitlab.BuildStateValue(info.Status); status {
-		case gitlab.Success, gitlab.Failed:
+		status := gitlab.BuildStateValue(info.Status)
+		if status == gitlab.Success || status == gitlab.Failed {
 			return status, nil
-		case gitlab.Created, gitlab.WaitingForResource, gitlab.Preparing, gitlab.Pending,
-			gitlab.Running, gitlab.Canceled, gitlab.Skipped, gitlab.Manual, gitlab.Scheduled:
 		}
 
 		scanned++

@@ -6,15 +6,11 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/catalog"
 )
 
-// TestKindCriteria_EveryCatalogCriteriaHasAProducer is the guard against the
-// half-finished half of adding an achievement: a template lands in the
-// catalog, bootstrap dutifully creates the GitLab achievements for its ten
-// tiers, and nothing ever advances the counter, so every user on the
-// instance sees ten achievements that cannot be earned.
-//
-// A criteria earns its place either by being reachable from some activity
-// kind or by being derived from one of the user's activity sets.
+// TestKindCriteria_EveryCatalogCriteriaHasAProducer checks that every catalog
+// criteria is advanced by an activity kind or derived from an activity set.
 func TestKindCriteria_EveryCatalogCriteriaHasAProducer(t *testing.T) {
+	t.Parallel()
+
 	produced := make(map[string]bool)
 
 	for _, criteria := range kindCriteria {
@@ -36,10 +32,11 @@ func TestKindCriteria_EveryCatalogCriteriaHasAProducer(t *testing.T) {
 	}
 }
 
-// TestKindCriteria_EveryMappedCriteriaIsInTheCatalog is the same guard from
-// the other side: a criteria nothing in the catalog is keyed on means the
-// engine counts activity towards an achievement that does not exist.
+// TestKindCriteria_EveryMappedCriteriaIsInTheCatalog checks that every
+// criteria the engine advances exists in the catalog.
 func TestKindCriteria_EveryMappedCriteriaIsInTheCatalog(t *testing.T) {
+	t.Parallel()
+
 	inCatalog := make(map[string]bool)
 	for _, entry := range catalog.V1() {
 		inCatalog[entry.CriteriaKey] = true

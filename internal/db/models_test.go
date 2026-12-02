@@ -21,6 +21,8 @@ func migratedTestDB(t *testing.T) *gorm.DB {
 }
 
 func TestUser_UniqueGitLabUserID(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	first := &db.User{GitLabUserID: 42, Username: "alice"}
@@ -37,6 +39,8 @@ func TestUser_UniqueGitLabUserID(t *testing.T) {
 }
 
 func TestAchievementDefinition_UniqueCriteriaTier(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	first := &db.AchievementDefinition{
@@ -63,6 +67,8 @@ func TestAchievementDefinition_UniqueCriteriaTier(t *testing.T) {
 }
 
 func TestProgressCounter_UniqueUserCriteria(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	user := &db.User{GitLabUserID: 1, Username: "bob"}
@@ -84,6 +90,8 @@ func TestProgressCounter_UniqueUserCriteria(t *testing.T) {
 }
 
 func TestAward_UniqueUserAchievement(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	user := &db.User{GitLabUserID: 2, Username: "carol"}
@@ -115,6 +123,8 @@ func TestAward_UniqueUserAchievement(t *testing.T) {
 }
 
 func TestProcessedEvent_UniqueEventID(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	first := &db.ProcessedEvent{EventID: "evt-1", EventType: "push"}
@@ -131,6 +141,8 @@ func TestProcessedEvent_UniqueEventID(t *testing.T) {
 }
 
 func TestSyncState_UniqueKey(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	first := &db.SyncState{Key: "backfill_cursor", Value: "100"}
@@ -147,6 +159,8 @@ func TestSyncState_UniqueKey(t *testing.T) {
 }
 
 func TestActivityDay_UniqueUserDate(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	user := &db.User{GitLabUserID: 7, Username: "erin"}
@@ -168,6 +182,8 @@ func TestActivityDay_UniqueUserDate(t *testing.T) {
 }
 
 func TestActivityDay_SamePairDifferentUsers(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	for i, username := range []string{"frank", "grace"} {
@@ -184,6 +200,8 @@ func TestActivityDay_SamePairDifferentUsers(t *testing.T) {
 }
 
 func TestActivityProject_UniqueUserProject(t *testing.T) {
+	t.Parallel()
+
 	conn := migratedTestDB(t)
 
 	user := &db.User{GitLabUserID: 8, Username: "heidi"}

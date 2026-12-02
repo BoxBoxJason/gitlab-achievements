@@ -6,8 +6,8 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/catalog"
 )
 
-func template() catalog.Template {
-	return catalog.Template{
+func template() *catalog.Template {
+	return &catalog.Template{
 		CriteriaKey: "test_criteria",
 		Title:       "Tester %s",
 		Description: "Do the thing %d times.",
@@ -17,9 +17,8 @@ func template() catalog.Template {
 }
 
 func TestExpand_DefaultsToTheStandardExpCurve(t *testing.T) {
-	// The VS Code extension defaults expFunction to its infernal criteria
-	// function; leaving ExpCurve unset has to mean the same thing here, or
-	// every template would have to repeat it.
+	t.Parallel()
+
 	entries := template().Expand()
 
 	for i, entry := range entries {
@@ -31,6 +30,8 @@ func TestExpand_DefaultsToTheStandardExpCurve(t *testing.T) {
 }
 
 func TestExpand_HonoursAnExplicitExpCurve(t *testing.T) {
+	t.Parallel()
+
 	tmpl := template()
 	tmpl.ExpCurve = catalog.Steps(7, 11, 13, 17)
 
@@ -44,9 +45,9 @@ func TestExpand_HonoursAnExplicitExpCurve(t *testing.T) {
 }
 
 func TestExpand_ReadsBothCurvesAtTheTierIndex(t *testing.T) {
-	// Raising MinTier drops the easy tiers. What survives has to keep the
-	// threshold and reward it already had, not slide down into the dropped
-	// tiers' values just because it is now displayed as tier I.
+	t.Parallel()
+
+	// Raising MinTier keeps the surviving tiers' thresholds and rewards.
 	full := template().Expand()
 
 	trimmed := template()
@@ -67,6 +68,8 @@ func TestExpand_ReadsBothCurvesAtTheTierIndex(t *testing.T) {
 }
 
 func TestExpand_UsesFirstForAThresholdOfOne(t *testing.T) {
+	t.Parallel()
+
 	tmpl := template()
 	tmpl.Curve = catalog.Steps(1, 5, 10)
 	tmpl.First = "Do the thing once."

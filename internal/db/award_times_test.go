@@ -9,6 +9,8 @@ import (
 )
 
 func TestMigrate_NormalizesSQLiteAwardTimesToUTC(t *testing.T) {
+	t.Parallel()
+
 	conn := openMigratedTestDB(t)
 
 	user := db.User{Username: "alice", GitLabUserID: 42}

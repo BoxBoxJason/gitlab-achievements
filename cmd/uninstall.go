@@ -17,17 +17,10 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/logging"
 )
 
-// buildUninstallCmd builds the subcommand that removes this app's footprint
-// from the GitLab instance's webhooks, for operators retiring a deployment.
-//
-// It is a subcommand rather than something the server does on shutdown for
-// the reason bootstrap.RemoveWebhooks documents: a hook torn down on
-// SIGTERM is registered again on the next start, so every rollout would
-// churn every hook on the instance and lose the events arriving in between.
+// buildUninstallCmd builds the subcommand that removes the webhooks and
+// achievements this app created.
 func buildUninstallCmd(cfg *config.Config) *cobra.Command {
-	opts := bootstrap.CleanupOptions{}
-
-	var keepAchievements bool
+	opts := uninstallOptions{}
 
 	cmd := &cobra.Command{
 		Use:   "uninstall",
@@ -44,7 +37,7 @@ func buildUninstallCmd(cfg *config.Config) *cobra.Command {
 			"records kept, so re-running with a better-privileged token picks up exactly those.",
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			return runUninstall(cfg, opts, keepAchievements)
+			return runUninstall(cfg, &opts)
 		},
 	}
 
@@ -52,19 +45,22 @@ func buildUninstallCmd(cfg *config.Config) *cobra.Command {
 		"Also enumerate the instance and remove hooks pointing at this app, and achievements in the namespace matching its catalog, that it has no record of, for a lost or restored database")
 	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false,
 		"Report what would be removed without removing anything")
-	cmd.Flags().BoolVar(&keepAchievements, "keep-achievements", false,
+	cmd.Flags().BoolVar(&opts.keepAchievements, "keep-achievements", false,
 		"Remove only the webhooks, leaving the achievement definitions and the awards users earned in place")
 
 	return cmd
 }
 
-// runUninstall is the `uninstall` subcommand's entry point.
-//
-// It deliberately does not run bootstrap: that creates the very
-// achievements this may be here to remove. The clients are built directly, and permission
-// verification is skipped too, since a token that can no longer do
-// everything bootstrap demands should still get to clean up what it can.
-func runUninstall(cfg *config.Config, opts bootstrap.CleanupOptions, keepAchievements bool) error {
+// uninstallOptions are the uninstall subcommand's flags.
+type uninstallOptions struct {
+	bootstrap.CleanupOptions
+
+	keepAchievements bool
+}
+
+// runUninstall is the `uninstall` subcommand's entry point. It does not run
+// bootstrap or verify permissions.
+func runUninstall(cfg *config.Config, opts *uninstallOptions) error {
 	err := cfg.Validate()
 	if err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
@@ -80,12 +76,14 @@ func runUninstall(cfg *config.Config, opts bootstrap.CleanupOptions, keepAchieve
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	conn, sqlDB, err := openDatabase(cfg)
+	database, err := openDatabase(cfg)
 	if err != nil {
 		return err
 	}
 
-	defer sqlDB.Close() //nolint:errcheck // ignore close errors on exit
+	defer database.close()
+
+	conn := database.conn
 
 	readClient, err := gitlabclient.NewReadClient(cfg.GitLabURL, cfg.GitLabReadToken)
 	if err != nil {
@@ -97,16 +95,16 @@ func runUninstall(cfg *config.Config, opts bootstrap.CleanupOptions, keepAchieve
 		return fmt.Errorf("failed to build gitlab write client: %w", err)
 	}
 
-	report, err := bootstrap.RemoveWebhooks(ctx, readClient, writeClient, conn, cfg, cfg.WebhookURL+httpserver.WebhookPath, opts)
+	report, err := bootstrap.RemoveWebhooks(ctx, readClient, writeClient, conn, cfg, cfg.WebhookURL+httpserver.WebhookPath, opts.CleanupOptions)
 	if err != nil {
 		return fmt.Errorf("failed to remove the event ingestion webhooks: %w", err)
 	}
 
-	logUninstallReport(report, opts)
+	logUninstallReport(report, opts.CleanupOptions)
 
 	// The hooks go first: with ingestion stopped, nothing new is earned
 	// while the achievements are being deleted underneath it.
-	if keepAchievements {
+	if opts.keepAchievements {
 		zap.L().Info("leaving the achievements and the awards users earned in place",
 			zap.Bool("keep_achievements", true),
 		)
@@ -114,12 +112,12 @@ func runUninstall(cfg *config.Config, opts bootstrap.CleanupOptions, keepAchieve
 		return nil
 	}
 
-	achievements, err := bootstrap.RemoveAchievements(ctx, writeClient, conn, cfg, opts)
+	achievements, err := bootstrap.RemoveAchievements(ctx, writeClient, conn, cfg, opts.CleanupOptions)
 	if err != nil {
 		return fmt.Errorf("failed to remove the achievement definitions: %w", err)
 	}
 
-	logAchievementCleanupReport(achievements, opts)
+	logAchievementCleanupReport(achievements, opts.CleanupOptions)
 
 	return nil
 }

@@ -12,6 +12,8 @@ import (
 // then is cut off before it can release its lease. stopJobs has to cancel
 // the jobs and wait for them to return, lease release included.
 func TestStopJobs_CancelsAndWaitsForTheJobs(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(t.Context())
 
 	var (

@@ -21,6 +21,8 @@ func (f stubFilter) Check(_ context.Context, gitlabUserID int64, _ string) (excl
 }
 
 func TestProcess_SkipsActivityFromExcludedUsers(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	eng := New(conn, WithFilter(stubFilter{reasons: map[int64]exclusion.Reason{100: exclusion.Bot}}))
 
@@ -30,7 +32,7 @@ func TestProcess_SkipsActivityFromExcludedUsers(t *testing.T) {
 	}
 
 	var processed int64
-	if err := conn.Model(&appdb.ProcessedEvent{}).Count(&processed).Error; err != nil {
+	if err = conn.Model(&appdb.ProcessedEvent{}).Count(&processed).Error; err != nil {
 		t.Fatalf("failed to count processed events: %v", err)
 	}
 
@@ -39,7 +41,7 @@ func TestProcess_SkipsActivityFromExcludedUsers(t *testing.T) {
 	}
 
 	var counters int64
-	if err := conn.Model(&appdb.ProgressCounter{}).Count(&counters).Error; err != nil {
+	if err = conn.Model(&appdb.ProgressCounter{}).Count(&counters).Error; err != nil {
 		t.Fatalf("failed to count counters: %v", err)
 	}
 
@@ -53,6 +55,8 @@ func TestProcess_SkipsActivityFromExcludedUsers(t *testing.T) {
 }
 
 func TestProcess_ReportsAFilterFailure(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	eng := New(conn, WithFilter(stubFilter{err: errors.New("database unavailable")}))
 
@@ -62,9 +66,8 @@ func TestProcess_ReportsAFilterFailure(t *testing.T) {
 	}
 }
 
-// optingOutFilter lets the activity through and then opts its actor out
-// before the engine's transaction begins, the window the filter's verdict
-// leaves open since it is reached outside the transaction.
+// optingOutFilter includes the actor, then opts them out before the engine's
+// transaction begins.
 type optingOutFilter struct {
 	conn *gorm.DB
 }
@@ -81,6 +84,8 @@ func (f optingOutFilter) Check(_ context.Context, gitlabUserID int64, username s
 }
 
 func TestProcess_CountsNothingForAnOptOutRacingTheFilter(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	eng := New(conn, WithFilter(optingOutFilter{conn: conn}))
 
@@ -90,11 +95,11 @@ func TestProcess_CountsNothingForAnOptOutRacingTheFilter(t *testing.T) {
 	}
 
 	var counters, processed int64
-	if err := conn.Model(&appdb.ProgressCounter{}).Count(&counters).Error; err != nil {
+	if err = conn.Model(&appdb.ProgressCounter{}).Count(&counters).Error; err != nil {
 		t.Fatalf("failed to count counters: %v", err)
 	}
 
-	if err := conn.Model(&appdb.ProcessedEvent{}).Count(&processed).Error; err != nil {
+	if err = conn.Model(&appdb.ProcessedEvent{}).Count(&processed).Error; err != nil {
 		t.Fatalf("failed to count processed events: %v", err)
 	}
 
@@ -107,10 +112,11 @@ func TestProcess_CountsNothingForAnOptOutRacingTheFilter(t *testing.T) {
 	}
 }
 
-// TestProcess_IgnoresActivityWithoutAGitLabActor covers a forged payload
-// carrying a negative actor ID: no GitLab user has one, so nothing it does
-// may create a participant.
+// TestProcess_IgnoresActivityWithoutAGitLabActor checks that a negative actor
+// ID creates no user.
 func TestProcess_IgnoresActivityWithoutAGitLabActor(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	eng := New(conn)
 

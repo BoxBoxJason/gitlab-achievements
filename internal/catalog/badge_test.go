@@ -5,12 +5,13 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"io"
 	"strings"
 	"testing"
 )
 
 func TestTierMarker(t *testing.T) {
+	t.Parallel()
+
 	bronze, silver, gold, purple := tierBands[0], tierBands[1], tierBands[2], tierBands[3]
 
 	cases := []struct {
@@ -18,21 +19,30 @@ func TestTierMarker(t *testing.T) {
 		band tierBand
 		pips int
 	}{
-		{1, bronze, 1}, {2, bronze, 2}, {3, bronze, 3},
-		{4, silver, 1}, {6, silver, 3},
-		{7, gold, 1}, {8, gold, 2}, {9, gold, 3},
-		{10, purple, 1}, {11, purple, 2}, {12, purple, 3},
+		{1, bronze, 1},
+		{2, bronze, 2},
+		{3, bronze, 3},
+		{4, silver, 1},
+		{6, silver, 3},
+		{7, gold, 1},
+		{8, gold, 2},
+		{9, gold, 3},
+		{10, purple, 1},
+		{11, purple, 2},
+		{12, purple, 3},
 	}
 
 	for _, c := range cases {
-		band, pips := tierMarker(c.tier)
-		if band != c.band || pips != c.pips {
-			t.Errorf("tier %d: expected %v with %d pips, got %v with %d", c.tier, c.band, c.pips, band, pips)
+		mark := tierMarker(c.tier)
+		if mark.band != c.band || mark.pips != c.pips {
+			t.Errorf("tier %d: expected %v with %d pips, got %v with %d", c.tier, c.band, c.pips, mark.band, mark.pips)
 		}
 	}
 }
 
 func TestV1_EveryTierHasItsOwnBadge(t *testing.T) {
+	t.Parallel()
+
 	for _, entry := range V1() {
 		if entry.Tier > MaxBadgedTier {
 			t.Errorf("%q is tier %d, but badges only tell tiers apart up to %d", entry.Name, entry.Tier, MaxBadgedTier)
@@ -54,13 +64,7 @@ func decodeBadge(t *testing.T, data []byte) image.Image {
 func readAsset(t *testing.T, path string) image.Image {
 	t.Helper()
 
-	file, err := OpenAvatar(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-
-	data, err := io.ReadAll(file)
+	data, err := readAvatar(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,10 +73,16 @@ func readAsset(t *testing.T, path string) image.Image {
 }
 
 func nrgba(c color.Color) color.NRGBA {
-	return color.NRGBAModel.Convert(c).(color.NRGBA) //nolint:forcetypeassert // NRGBAModel always returns NRGBA
+	if converted, ok := color.NRGBAModel.Convert(c).(color.NRGBA); ok {
+		return converted
+	}
+
+	return color.NRGBA{}
 }
 
 func TestAvatar_DrawsTheMarkerAndLeavesTheArt(t *testing.T) {
+	t.Parallel()
+
 	entry := Entry{CriteriaKey: CriteriaCommits, Tier: 8, AvatarPath: "assets/commit.png"}
 
 	avatar, err := entry.Avatar()
@@ -129,6 +139,8 @@ func TestAvatar_DrawsTheMarkerAndLeavesTheArt(t *testing.T) {
 }
 
 func TestAvatar_ScalesTheMarkerWithTheArt(t *testing.T) {
+	t.Parallel()
+
 	// owl.png is hand-drawn at 64px rather than the generated 96, so the
 	// marker has to land on its 2x grid instead.
 	entry := Entry{CriteriaKey: CriteriaNightOwlDays, Tier: 1, AvatarPath: "assets/owl.png"}
@@ -155,6 +167,8 @@ func TestAvatar_ScalesTheMarkerWithTheArt(t *testing.T) {
 }
 
 func TestAvatarKey_NamesEachTiersImage(t *testing.T) {
+	t.Parallel()
+
 	keys := make(map[string]int64)
 
 	for tier := int64(1); tier <= MaxBadgedTier; tier++ {
@@ -165,9 +179,7 @@ func TestAvatarKey_NamesEachTiersImage(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// The bare path is what rows recorded before tiers had badges of
-		// their own. A key equal to it would leave every one of those
-		// achievements showing the unmarked art.
+		// The key must differ from the bare asset path.
 		if key == entry.AvatarPath || !strings.HasPrefix(key, entry.AvatarPath+"#") {
 			t.Errorf("tier %d: expected a key extending %q, got %q", tier, entry.AvatarPath, key)
 		}
@@ -186,12 +198,14 @@ func TestAvatarKey_NamesEachTiersImage(t *testing.T) {
 }
 
 func TestAvatar_FileNameFollowsTheImage(t *testing.T) {
-	first, err := Entry{CriteriaKey: CriteriaCommits, Tier: 1, AvatarPath: "assets/commit.png"}.Avatar()
+	t.Parallel()
+
+	first, err := (&Entry{CriteriaKey: CriteriaCommits, Tier: 1, AvatarPath: "assets/commit.png"}).Avatar()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := Entry{CriteriaKey: CriteriaCommits, Tier: 2, AvatarPath: "assets/commit.png"}.Avatar()
+	second, err := (&Entry{CriteriaKey: CriteriaCommits, Tier: 2, AvatarPath: "assets/commit.png"}).Avatar()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,13 +220,17 @@ func TestAvatar_FileNameFollowsTheImage(t *testing.T) {
 }
 
 func TestAvatarKey_EmptyWithoutAvatar(t *testing.T) {
-	key, err := Entry{CriteriaKey: CriteriaCommits, Tier: 1}.AvatarKey()
+	t.Parallel()
+
+	key, err := (&Entry{CriteriaKey: CriteriaCommits, Tier: 1}).AvatarKey()
 	if err != nil || key != "" {
 		t.Errorf("expected no key and no error, got %q (%v)", key, err)
 	}
 }
 
 func TestDrawTierMarker_RejectsArtOffTheGrid(t *testing.T) {
+	t.Parallel()
+
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 40, 40))); err != nil {
 		t.Fatal(err)

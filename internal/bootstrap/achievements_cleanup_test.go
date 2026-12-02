@@ -53,6 +53,8 @@ func createdAchievements(t *testing.T) (*gorm.DB, *fakeAchievementWriter) {
 }
 
 func TestRemoveAchievements_DeletesEveryRecordedAchievement(t *testing.T) {
+	t.Parallel()
+
 	conn, write := createdAchievements(t)
 
 	if len(write.achievements) != 2 {
@@ -78,6 +80,8 @@ func TestRemoveAchievements_DeletesEveryRecordedAchievement(t *testing.T) {
 }
 
 func TestRemoveAchievements_CountsOnesGitLabNoLongerHas(t *testing.T) {
+	t.Parallel()
+
 	conn, write := createdAchievements(t)
 
 	// Somebody deleted one in GitLab's UI, which is the outcome this pass
@@ -103,6 +107,8 @@ func TestRemoveAchievements_CountsOnesGitLabNoLongerHas(t *testing.T) {
 }
 
 func TestRemoveAchievements_KeepsWhatItMayNotDelete(t *testing.T) {
+	t.Parallel()
+
 	conn, write := createdAchievements(t)
 
 	var refused int64
@@ -131,6 +137,8 @@ func TestRemoveAchievements_KeepsWhatItMayNotDelete(t *testing.T) {
 }
 
 func TestRemoveAchievements_DryRunRemovesNothing(t *testing.T) {
+	t.Parallel()
+
 	conn, write := createdAchievements(t)
 
 	report, err := RemoveAchievements(t.Context(), write, conn, cleanupCfg(), CleanupOptions{DryRun: true})
@@ -152,6 +160,8 @@ func TestRemoveAchievements_DryRunRemovesNothing(t *testing.T) {
 }
 
 func TestRemoveAchievements_SweepTakesUnrecordedCatalogAchievements(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{achievements: map[int64]*gitlab.Achievement{}}
 
@@ -181,6 +191,8 @@ func TestRemoveAchievements_SweepTakesUnrecordedCatalogAchievements(t *testing.T
 }
 
 func TestRemoveAchievements_WithoutSweepIgnoresUnrecordedAchievements(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{achievements: map[int64]*gitlab.Achievement{
 		1: {ID: 1, Name: catalog.V1()[0].Name},

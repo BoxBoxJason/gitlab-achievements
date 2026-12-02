@@ -9,6 +9,8 @@ import (
 )
 
 func TestReconcileAchievements_UnchangedEntryIsNotTouched(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
@@ -47,6 +49,8 @@ func TestReconcileAchievements_UnchangedEntryIsNotTouched(t *testing.T) {
 }
 
 func TestReconcileAchievements_HealsDriftMadeDirectlyOnGitLab(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
@@ -89,7 +93,7 @@ func TestReconcileAchievements_HealsDriftMadeDirectlyOnGitLab(t *testing.T) {
 	}
 
 	var reloaded appdb.AchievementDefinition
-	if err := conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&reloaded).Error; err != nil {
+	if err = conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&reloaded).Error; err != nil {
 		t.Fatalf("failed to reload definition: %v", err)
 	}
 
@@ -99,6 +103,8 @@ func TestReconcileAchievements_HealsDriftMadeDirectlyOnGitLab(t *testing.T) {
 }
 
 func TestReconcileAchievements_ReuploadsAvatarClearedOnGitLab(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
@@ -139,6 +145,8 @@ func TestReconcileAchievements_ReuploadsAvatarClearedOnGitLab(t *testing.T) {
 }
 
 func TestReconcileAchievements_RecreatesDeletedAchievement(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
@@ -169,7 +177,7 @@ func TestReconcileAchievements_RecreatesDeletedAchievement(t *testing.T) {
 	}
 
 	var reloaded appdb.AchievementDefinition
-	if err := conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&reloaded).Error; err != nil {
+	if err = conn.Where("criteria_key = ? AND tier = ?", "commits", 1).First(&reloaded).Error; err != nil {
 		t.Fatalf("failed to reload definition: %v", err)
 	}
 
@@ -190,6 +198,8 @@ func TestReconcileAchievements_RecreatesDeletedAchievement(t *testing.T) {
 }
 
 func TestReconcileAchievements_PropagatesListError(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 
@@ -210,6 +220,8 @@ func TestReconcileAchievements_PropagatesListError(t *testing.T) {
 }
 
 func TestReconcileAchievements_PropagatesUnexpectedUpdateError(t *testing.T) {
+	t.Parallel()
+
 	conn := testConn(t)
 	write := &fakeAchievementWriter{}
 

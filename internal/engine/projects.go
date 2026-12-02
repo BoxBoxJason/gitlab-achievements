@@ -12,14 +12,11 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/exclusion"
 )
 
-// evaluateProjects records the project an activity happened in and, only
-// when the user had never been active there before, recounts how many
-// projects they have contributed to. It returns how many tiers were newly
-// awarded.
-//
-// Activity tied to no project (a wiki page, whose payload names its project
-// by path only) is left out rather than guessed at.
-func evaluateProjects(txn *gorm.DB, userID int64, event activity.Event) (int, error) {
+// evaluateProjects adds the event's project to the user's project set and,
+// when the set changed, recomputes the projects-contributed criteria. It
+// returns how many tiers were newly awarded. Events without a project are
+// ignored.
+func evaluateProjects(txn *gorm.DB, userID int64, event *activity.Event) (int, error) {
 	projectID := event.ProjectID
 	if projectID <= 0 {
 		return 0, nil
@@ -64,20 +61,9 @@ func knownProject(txn *gorm.DB, userID, projectID int64) (bool, error) {
 	return seen > 0, nil
 }
 
-// evaluateRepeat gives activity the engine has already counted the one
-// thing it can still contribute: the project it happened in.
-//
-// Every other criteria would count it again, but a project set doesn't
-// care how often it hears of a project, so a repeat is as good as a first
-// sighting. That is what lets a forced backfill fill the set in on an
-// instance whose history was walked before this criteria existed: every
-// event it re-reads is a repeat by then. It returns how many tiers were
-// newly awarded.
-//
-// The common case, a repeat in a project the user is already known in,
-// costs two reads and no write. Only a project new to the set takes the
-// participation claim a first sighting would.
-func evaluateRepeat(txn *gorm.DB, event activity.Event) (int, error) {
+// evaluateRepeat adds an already-processed event's project to the user's
+// project set. It returns how many tiers were newly awarded.
+func evaluateRepeat(txn *gorm.DB, event *activity.Event) (int, error) {
 	if event.ProjectID <= 0 {
 		return 0, nil
 	}
@@ -102,7 +88,7 @@ func evaluateRepeat(txn *gorm.DB, event activity.Event) (int, error) {
 		return 0, err
 	}
 
-	_, err = recomputeExp(txn, user.ID)
+	_, err = persistExp(txn, user.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -110,8 +96,8 @@ func evaluateRepeat(txn *gorm.DB, event activity.Event) (int, error) {
 	return awarded, nil
 }
 
-// knownParticipant returns the local row of a user who takes part,
-// reporting false for one this app has never seen or who is excluded.
+// knownParticipant returns the local row of an included user, reporting
+// false for an unknown or excluded user.
 func knownParticipant(txn *gorm.DB, gitlabUserID int64) (db.User, bool, error) {
 	var user db.User
 

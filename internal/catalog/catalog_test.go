@@ -9,6 +9,8 @@ import (
 )
 
 func TestV1_NoDuplicateCriteriaTier(t *testing.T) {
+	t.Parallel()
+
 	seen := make(map[string]bool)
 
 	for _, e := range catalog.V1() {
@@ -22,6 +24,8 @@ func TestV1_NoDuplicateCriteriaTier(t *testing.T) {
 }
 
 func TestV1_EntriesAreWellFormed(t *testing.T) {
+	t.Parallel()
+
 	for _, e := range catalog.V1() {
 		if e.CriteriaKey == "" {
 			t.Errorf("entry %+v has an empty CriteriaKey", e)
@@ -48,9 +52,8 @@ func TestV1_EntriesAreWellFormed(t *testing.T) {
 }
 
 func TestV1_ExpRisesWithTier(t *testing.T) {
-	// EXP is what makes two users with the same number of achievements
-	// comparable, so a hard-won tier has to be worth more than the easy one
-	// below it, whatever curve the criteria's thresholds follow.
+	t.Parallel()
+
 	previous := make(map[string]catalog.Entry)
 
 	for _, entry := range catalog.V1() {
@@ -68,9 +71,8 @@ func TestV1_ExpRisesWithTier(t *testing.T) {
 }
 
 func TestV1_TheSameTierIsWorthTheSameEverywhere(t *testing.T) {
-	// Every template shares one EXP curve, so effort is paid the same
-	// whatever criteria it went into. Otherwise the cheapest curve to
-	// climb would also be the most rewarding one to farm.
+	t.Parallel()
+
 	byTier := make(map[int64]catalog.Entry)
 
 	for _, entry := range catalog.V1() {
@@ -89,6 +91,8 @@ func TestV1_TheSameTierIsWorthTheSameEverywhere(t *testing.T) {
 }
 
 func TestV1_CoversEveryCriteria(t *testing.T) {
+	t.Parallel()
+
 	criteria := []string{
 		catalog.CriteriaCommits,
 		catalog.CriteriaPushes,
@@ -139,9 +143,8 @@ func TestV1_CoversEveryCriteria(t *testing.T) {
 }
 
 func TestV1_ThresholdsRiseWithTier(t *testing.T) {
-	// Tier order has to track threshold order: the engine awards every tier
-	// whose threshold a counter reaches, so a lower tier that asked for
-	// more would be earned after the tier above it.
+	t.Parallel()
+
 	highest := make(map[string]int64)
 	thresholds := make(map[string]int64)
 
@@ -167,9 +170,8 @@ func TestV1_ThresholdsRiseWithTier(t *testing.T) {
 }
 
 func TestV1_NamesAreUniqueAndTiered(t *testing.T) {
-	// GitLab has no tier field, so the numeral in the name is the only
-	// thing distinguishing one tier of an achievement from another, and
-	// bootstrap keys its drift detection on the name being stable.
+	t.Parallel()
+
 	seen := make(map[string]bool)
 
 	for _, entry := range catalog.V1() {
@@ -191,6 +193,8 @@ func TestV1_NamesAreUniqueAndTiered(t *testing.T) {
 }
 
 func TestV1_AvatarsResolve(t *testing.T) {
+	t.Parallel()
+
 	for _, entry := range catalog.V1() {
 		if !entry.HasAvatar() {
 			continue
@@ -203,6 +207,8 @@ func TestV1_AvatarsResolve(t *testing.T) {
 }
 
 func TestV1_TiersAreNumberedFromOne(t *testing.T) {
+	t.Parallel()
+
 	firstTiers := make(map[string]bool)
 
 	for _, entry := range catalog.V1() {
@@ -223,6 +229,8 @@ func TestV1_TiersAreNumberedFromOne(t *testing.T) {
 }
 
 func TestAllCriteria_EveryCriteriaHasACategoryAndATitle(t *testing.T) {
+	t.Parallel()
+
 	known := map[string]bool{
 		catalog.CategoryGit: true, catalog.CategoryMergeRequests: true, catalog.CategoryIssues: true,
 		catalog.CategoryCICD: true, catalog.CategoryCollaboration: true, catalog.CategoryEngagement: true,

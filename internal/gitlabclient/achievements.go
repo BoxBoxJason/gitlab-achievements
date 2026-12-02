@@ -35,11 +35,8 @@ func (c *WriteClient) UpdateAchievement(achievementID int64, opt *gitlab.UpdateA
 	return a, nil
 }
 
-// DeleteAchievement removes an achievement definition from its namespace.
-//
-// GitLab takes every award of it down with it, so this is what uninstalling
-// the app's achievements amounts to: the badges stop existing, on the
-// namespace and on the profiles of everyone who held one.
+// DeleteAchievement removes an achievement definition from its namespace,
+// along with every award of it.
 func (c *WriteClient) DeleteAchievement(achievementID int64, options ...gitlab.RequestOptionFunc) (*gitlab.Achievement, error) {
 	a, _, err := c.raw.Achievements.DeleteAchievement(achievementID, options...)
 	if err != nil {
@@ -69,25 +66,12 @@ func (c *WriteClient) RevokeAchievement(userAchievementID int64, options ...gitl
 	return ua, nil
 }
 
-// The two mutations that decide what an awarded achievement looks like on
-// its recipient's profile, userAchievementsUpdate (showOnProfile) and
-// userAchievementPrioritiesUpdate (ordering), are deliberately not wrapped
-// here. GitLab gates both behind being the recipient
-// (Achievements::UserAchievementPolicy grants update_user_achievement only
-// via update_owned_user_achievement, which requires user_is_recipient), and
-// there is no admin override: an instance admin calling either on someone
-// else's award is refused, and GraphQL ignores the Sudo header. Wrapping
-// them would only offer this app's write token calls it can never make
-// successfully. See docs/content/docs/achievements-api-behavior.md.
+// The userAchievementsUpdate and userAchievementPrioritiesUpdate mutations
+// are not wrapped: GitLab only allows the recipient of an award to call them.
+// See docs/content/docs/achievements-api-behavior.md.
 
 // ListUserAchievements iterates every achievement awarded to username,
-// including the ones hidden from their profile.
-//
-// Hidden awards are only returned to a caller allowed to see them (the
-// holder themself, or a maintainer/owner of the namespace, or an instance
-// admin), which the write token is. Awards land hidden and stay hidden
-// until their recipient accepts them, so without IncludeHidden a freshly
-// awarded achievement isn't listed at all.
+// including hidden ones.
 func (c *WriteClient) ListUserAchievements(username string, opt *gitlab.ListUserAchievementsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.UserAchievement, error] {
 	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.UserAchievement, *gitlab.Response, error) {
 		return c.raw.Achievements.ListUserAchievements(username, opt, withExtra(options, reqOpts...)...)

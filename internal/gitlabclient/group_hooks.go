@@ -7,14 +7,8 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
-// ListGroupHooks lists every webhook registered on one group, following
-// pagination to the end rather than returning only the first page.
-//
-// A group is not expected to carry more hooks than a single page holds,
-// and GitLab's plan limits keep it that way, but a scan that silently
-// stopped at 100 would adopt nothing and register a duplicate hook on
-// every sweep. The result is collected rather than streamed because the
-// caller scans it whole, and it is bounded by those same limits.
+// ListGroupHooks lists every webhook registered on one group, across all
+// pages.
 func (c *WriteClient) ListGroupHooks(gid any, opt *gitlab.ListGroupHooksOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.GroupHook, error) {
 	var hooks []*gitlab.GroupHook
 
@@ -61,9 +55,8 @@ func (c *WriteClient) DeleteGroupCustomHeader(gid any, hook int64, key string, o
 	return nil
 }
 
-// DeleteGroupHook removes a group webhook. The wrapped error keeps
-// gitlab.ErrNotFound intact so callers can tell "already gone" apart from a
-// failure to remove it.
+// DeleteGroupHook removes a group webhook. The returned error wraps
+// gitlab.ErrNotFound when the hook does not exist.
 func (c *WriteClient) DeleteGroupHook(gid any, hook int64, options ...gitlab.RequestOptionFunc) error {
 	_, err := c.raw.Groups.DeleteGroupHook(gid, hook, options...)
 	if err != nil {

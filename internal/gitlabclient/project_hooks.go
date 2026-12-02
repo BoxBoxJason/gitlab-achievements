@@ -7,9 +7,8 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
-// ListProjectHooks lists every webhook registered on one project,
-// following pagination to the end; see ListGroupHooks for why that matters
-// on a listing this small.
+// ListProjectHooks lists every webhook registered on one project, across all
+// pages.
 func (c *WriteClient) ListProjectHooks(pid any, opt *gitlab.ListProjectHooksOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.ProjectHook, error) {
 	var hooks []*gitlab.ProjectHook
 

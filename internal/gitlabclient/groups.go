@@ -17,9 +17,7 @@ func (c *ReadClient) GetGroup(gid any, opt *gitlab.GetGroupOptions, options ...g
 	return g, nil
 }
 
-// ListGroups iterates every group matching opt. Set opt.Pagination =
-// "keyset" to use keyset pagination for large instances; the iterator
-// follows whichever pagination style the response returns.
+// ListGroups iterates every group matching opt.
 func (c *ReadClient) ListGroups(opt *gitlab.ListGroupsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Group, error] {
 	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.Group, *gitlab.Response, error) {
 		return c.raw.Groups.ListGroups(opt, withExtra(options, reqOpts...)...)

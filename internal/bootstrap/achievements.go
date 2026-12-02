@@ -29,22 +29,20 @@ type AchievementsReport struct {
 	Created   int
 	Updated   int
 	Unchanged int
-	// Recreated counts achievements found deleted on GitLab's side, with
-	// nothing left under their name to adopt, and created again under a new
-	// GitLab ID.
+	// Recreated counts achievements deleted on GitLab and created again.
 	Recreated int
 	// Adopted counts catalog entries bound to an achievement GitLab already
-	// held under the entry's name instead of created a second time. It is
-	// what a database rebuilt from nothing, or restored from a backup older
-	// than the achievements it describes, reports on its first pass.
+	// held under the entry's name.
 	Adopted int
 }
 
-func createAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, entry catalog.Entry) error {
-	avatar, avatarKey, err := avatarUpload(entry)
+func createAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, namespaceID int64, entry *catalog.Entry) error {
+	file, err := avatarUpload(entry)
 	if err != nil {
 		return err
 	}
+
+	avatar, avatarKey := file.upload, file.key
 
 	achievement, err := write.CreateAchievement(namespaceID, &gitlab.CreateAchievementOptions{
 		Name:        &entry.Name,
@@ -74,27 +72,30 @@ func createAchievement(ctx context.Context, write achievementWriter, conn *gorm.
 	return nil
 }
 
-// avatarUpload renders entry's tier badge, if it has an avatar, into an
-// upload ready to attach to a Create/UpdateAchievement call, and returns
-// the key to record for it alongside. It returns a nil upload and an empty
-// key when entry has no avatar, which the API takes as "leave the avatar
-// alone".
-func avatarUpload(entry catalog.Entry) (*gitlab.GraphQLUpload, string, error) {
+// avatarUpload renders entry's tier badge into an upload, with its catalog
+// key. It returns an empty avatarFile when entry has no avatar.
+func avatarUpload(entry *catalog.Entry) (avatarFile, error) {
 	if !entry.HasAvatar() {
-		return nil, "", nil
+		return avatarFile{}, nil
 	}
 
 	avatar, err := entry.Avatar()
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to render avatar for achievement %q: %w", entry.Name, err)
+		return avatarFile{}, fmt.Errorf("failed to render avatar for achievement %q: %w", entry.Name, err)
 	}
 
 	upload, err := gitlab.NewGraphQLUpload(bytes.NewReader(avatar.PNG), avatar.FileName, "image/png")
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to read avatar for achievement %q: %w", entry.Name, err)
+		return avatarFile{}, fmt.Errorf("failed to read avatar for achievement %q: %w", entry.Name, err)
 	}
 
-	return upload, avatar.Key, nil
+	return avatarFile{upload: upload, key: avatar.Key}, nil
+}
+
+// avatarFile is an achievement avatar ready to upload, and its catalog key.
+type avatarFile struct {
+	upload *gitlab.GraphQLUpload
+	key    string
 }
 
 // achievementDrift tracks which parts of an achievement definition have
@@ -109,33 +110,12 @@ func (d achievementDrift) any() bool {
 	return d.name || d.description || d.avatar
 }
 
-// detectAchievementDrift compares GitLab's own current record of an
-// achievement (live) and the local row mirroring what was last pushed for
-// it (existing) against the catalog entry, and reports what has to go back
-// to GitLab.
-//
-// live is ground truth for Name and Description. Comparing against it
-// rather than only against the local row is what catches an achievement
-// hand-edited on GitLab while the row still matches the catalog, and what
-// lets an adopted achievement be pulled in line with the entry that
-// claimed it.
-//
-// Avatar drift is inferred from two signals, because GitLab exposes an
-// achievement's AvatarURL but not its bytes, so live image content cannot
-// be diffed against the catalog's image:
-//
-//   - the catalog's avatar key (avatarKey, see catalog.Entry.AvatarKey)
-//     differs from the one the row records having pushed, which is how a
-//     redrawn or swapped icon, or a restyled tier badge, is noticed;
-//   - the catalog expects an avatar and the live record carries none, which
-//     is how one cleared on GitLab, or an adopted achievement that never had
-//     one, is noticed.
-//
-// An achievement GitLab reports an avatar for that the catalog no longer
-// expects is left alone: there is no supported way to clear an avatar
-// through this API, so the row is simply brought back in line with the
-// catalog (see reconcileAchievement) and no request is made.
-func detectAchievementDrift(live *gitlab.Achievement, existing *db.AchievementDefinition, entry catalog.Entry, avatarKey string) achievementDrift {
+// detectAchievementDrift reports what has to be pushed to GitLab for an
+// achievement: Name and Description are compared against live, and the
+// avatar is drifted when avatarKey differs from the key the row recorded or
+// when the catalog expects an avatar that live lacks. An avatar the catalog
+// no longer expects cannot be cleared and is left alone.
+func detectAchievementDrift(live *gitlab.Achievement, existing *db.AchievementDefinition, entry *catalog.Entry, avatarKey string) achievementDrift {
 	liveDescription := ""
 	if live.Description != nil {
 		liveDescription = *live.Description
@@ -148,20 +128,21 @@ func detectAchievementDrift(live *gitlab.Achievement, existing *db.AchievementDe
 	}
 }
 
-// pushAchievementUpdate sends entry's current Name/Description to GitLab,
-// attaching a freshly opened avatar upload when drift.avatar says one is
-// needed.
-func pushAchievementUpdate(ctx context.Context, write achievementWriter, achievementID int64, entry catalog.Entry, drift achievementDrift) error {
+// pushAchievementUpdate sends entry's Name and Description to GitLab,
+// with an avatar upload when drift.avatar is set.
+func pushAchievementUpdate(ctx context.Context, write achievementWriter, achievementID int64, entry *catalog.Entry, drift achievementDrift) error {
 	opt := &gitlab.UpdateAchievementOptions{
 		Name:        &entry.Name,
 		Description: &entry.Description,
 	}
 
 	if drift.avatar {
-		avatar, _, err := avatarUpload(entry)
+		file, err := avatarUpload(entry)
 		if err != nil {
 			return err
 		}
+
+		avatar := file.upload
 
 		opt.Avatar = avatar
 	}
@@ -174,21 +155,10 @@ func pushAchievementUpdate(ctx context.Context, write achievementWriter, achieve
 	return nil
 }
 
-// reconcileAchievement pushes any Name/Description/avatar drift to GitLab
-// (see detectAchievementDrift) and keeps existing (the local row) in sync
-// with entry.
-//
-// Threshold and EXP drift are local-only: GitLab stores neither, so a
-// retuned curve updates this row and makes no API call. Retuned EXP does
-// mean every user already holding the tier has a stale total, which is what
-// the RecomputeAll call on the callers' side repairs.
-//
-// The row is left untouched only when it already mirrors the catalog and
-// GitLab needs nothing. A row that has fallen behind the catalog in a way
-// GitLab cannot be told about - an avatar dropped from an entry, which no
-// API call can clear - is still saved, so the next pass does not rediscover
-// the same difference forever.
-func reconcileAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, live *gitlab.Achievement, existing *db.AchievementDefinition, entry catalog.Entry) (bool, error) {
+// reconcileAchievement pushes Name, Description and avatar drift to GitLab
+// and updates the local row to match entry, including the local-only
+// Threshold and EXP. It reports whether the row changed.
+func reconcileAchievement(ctx context.Context, write achievementWriter, conn *gorm.DB, live *gitlab.Achievement, existing *db.AchievementDefinition, entry *catalog.Entry) (bool, error) {
 	avatarKey, err := entry.AvatarKey()
 	if err != nil {
 		return false, fmt.Errorf("failed to render avatar for achievement %q: %w", entry.Name, err)
@@ -223,7 +193,7 @@ func reconcileAchievement(ctx context.Context, write achievementWriter, conn *go
 
 // rowMirrorsEntry reports whether existing already records everything the
 // catalog says about entry, avatarKey being entry's avatar key.
-func rowMirrorsEntry(existing *db.AchievementDefinition, entry catalog.Entry, avatarKey string) bool {
+func rowMirrorsEntry(existing *db.AchievementDefinition, entry *catalog.Entry, avatarKey string) bool {
 	return existing.Name == entry.Name &&
 		existing.Description == entry.Description &&
 		existing.AvatarKey == avatarKey &&

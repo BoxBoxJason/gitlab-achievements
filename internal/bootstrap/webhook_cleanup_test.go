@@ -64,6 +64,8 @@ func installed(t *testing.T, scope config.HookScope, license *gitlab.License) (*
 }
 
 func TestRemoveWebhooks_DeletesEveryRecordedHook(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, nil)
 
 	if totalHooks(write) != 3 {
@@ -95,6 +97,8 @@ func TestRemoveWebhooks_DeletesEveryRecordedHook(t *testing.T) {
 }
 
 func TestRemoveWebhooks_RemovesGroupHooksRecordedUnderTheGroupScope(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeGroup, &gitlab.License{Plan: "ultimate"})
 
 	report, err := RemoveWebhooks(t.Context(), read, write, conn, hookCfg(config.HookScopeGroup), testWebhookURL, CleanupOptions{})
@@ -115,6 +119,8 @@ func TestRemoveWebhooks_RemovesGroupHooksRecordedUnderTheGroupScope(t *testing.T
 // records under both. Cleanup reads the scope off each record rather than
 // resolving one for the whole pass, so both are removed in a single run.
 func TestRemoveWebhooks_RemovesHooksLeftBehindByAnEarlierScope(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, &gitlab.License{Plan: "premium"})
 
 	_, err := syncHooks(t.Context(), read, write, conn, hookCfg(config.HookScopeGroup), testWebhookURL)
@@ -143,6 +149,8 @@ func TestRemoveWebhooks_RemovesHooksLeftBehindByAnEarlierScope(t *testing.T) {
 // A hook somebody already deleted by hand is the outcome cleanup wants, so
 // it counts as gone rather than failing the pass, and its record still goes.
 func TestRemoveWebhooks_TreatsAnAlreadyDeletedHookAsRemoved(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, nil)
 
 	write.projectHooks[10] = nil
@@ -165,6 +173,8 @@ func TestRemoveWebhooks_TreatsAnAlreadyDeletedHookAsRemoved(t *testing.T) {
 // intact, so a re-run with a better token knows exactly where to look, and
 // one such target does not cost the rest of the instance its cleanup.
 func TestRemoveWebhooks_KeepsTheRecordOfAHookItMayNotRemove(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, nil)
 
 	write.targetDeleteErr = map[int64]error{11: statusErr(http.StatusForbidden)}
@@ -183,13 +193,15 @@ func TestRemoveWebhooks_KeepsTheRecordOfAHookItMayNotRemove(t *testing.T) {
 	}
 
 	if len(write.projectHooks[11]) != 1 {
-		t.Errorf("expected the hook this app may not remove to still be on gitlab")
+		t.Error("expected the hook this app may not remove to still be on gitlab")
 	}
 }
 
 // Anything that isn't target-local stops the pass: a GitLab-wide outage
 // must not be reported as every target having been quietly skipped.
 func TestRemoveWebhooks_StopsOnAFailureThatIsNotTargetLocal(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, nil)
 
 	write.deleteErr = statusErr(http.StatusInternalServerError)
@@ -205,6 +217,8 @@ func TestRemoveWebhooks_StopsOnAFailureThatIsNotTargetLocal(t *testing.T) {
 }
 
 func TestRemoveWebhooks_DryRunRemovesNothing(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, nil)
 
 	report, err := RemoveWebhooks(t.Context(), read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL, CleanupOptions{DryRun: true})
@@ -230,6 +244,8 @@ func TestRemoveWebhooks_DryRunRemovesNothing(t *testing.T) {
 // uninstall drops as a target with no hook yet and register a new one, so
 // removal waits for the sweep's lease like a second sweep would.
 func TestRemoveWebhooks_WaitsForTheWebhooksLease(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, nil)
 
 	_, release, err := appdb.AcquireLease(t.Context(), conn, appdb.WebhooksLease, appdb.LeaseOptions{})
@@ -237,10 +253,10 @@ func TestRemoveWebhooks_WaitsForTheWebhooksLease(t *testing.T) {
 		t.Fatalf("failed to take the lease: %v", err)
 	}
 
-	defer release()
+	t.Cleanup(release)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
+	t.Cleanup(cancel)
 
 	_, err = RemoveWebhooks(ctx, read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL, CleanupOptions{})
 	if err == nil {
@@ -256,6 +272,8 @@ func TestRemoveWebhooks_WaitsForTheWebhooksLease(t *testing.T) {
 // A dry run changes nothing a sweep could trip over, so it reports straight
 // away instead of queueing behind an hours-long sweep.
 func TestRemoveWebhooks_DryRunDoesNotWaitForTheLease(t *testing.T) {
+	t.Parallel()
+
 	conn, read, write := installed(t, config.HookScopeProject, nil)
 
 	_, release, err := appdb.AcquireLease(t.Context(), conn, appdb.WebhooksLease, appdb.LeaseOptions{})
@@ -263,10 +281,10 @@ func TestRemoveWebhooks_DryRunDoesNotWaitForTheLease(t *testing.T) {
 		t.Fatalf("failed to take the lease: %v", err)
 	}
 
-	defer release()
+	t.Cleanup(release)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
+	t.Cleanup(cancel)
 
 	report, err := RemoveWebhooks(ctx, read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL, CleanupOptions{DryRun: true})
 	if err != nil {
@@ -275,99 +293,5 @@ func TestRemoveWebhooks_DryRunDoesNotWaitForTheLease(t *testing.T) {
 
 	if report.Deleted != 3 {
 		t.Errorf("expected a dry run to report what it would remove, got %+v", report)
-	}
-}
-
-// The sweep is what covers a database that no longer knows what was
-// registered: the hooks are still on GitLab and are recognized by their URL.
-func TestRemoveWebhooks_SweepRemovesHooksWithNoRecord(t *testing.T) {
-	conn, read, write := installed(t, config.HookScopeProject, nil)
-
-	err := conn.Where("1 = 1").Delete(&appdb.RegisteredHook{}).Error
-	if err != nil {
-		t.Fatalf("failed to simulate a lost database: %v", err)
-	}
-
-	report, err := RemoveWebhooks(t.Context(), read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL, CleanupOptions{Sweep: true})
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if report.Deleted != 3 {
-		t.Errorf("expected the sweep to find all three hooks by url, got %+v", report)
-	}
-
-	if report.Swept != 3 {
-		t.Errorf("expected all three projects to be enumerated, got %+v", report)
-	}
-
-	if totalHooks(write) != 0 {
-		t.Errorf("expected gitlab to hold no hooks, got %d", totalHooks(write))
-	}
-}
-
-// The sweep must not touch hooks belonging to anything else on the
-// instance, which is the whole reason it matches on this app's URL.
-func TestRemoveWebhooks_SweepLeavesForeignHooksAlone(t *testing.T) {
-	conn, read, write := installed(t, config.HookScopeProject, nil)
-
-	foreign := &gitlab.ProjectHook{ID: 999, URL: "https://ci.example.com/hook", ProjectID: 10}
-	write.projectHooks[10] = append(write.projectHooks[10], foreign)
-
-	report, err := RemoveWebhooks(t.Context(), read, write, conn, hookCfg(config.HookScopeProject), testWebhookURL, CleanupOptions{Sweep: true})
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if report.Deleted != 3 {
-		t.Errorf("expected only this app's hooks to be removed, got %+v", report)
-	}
-
-	if len(write.projectHooks[10]) != 1 || write.projectHooks[10][0].ID != 999 {
-		t.Errorf("expected another integration's hook to survive, got %+v", write.projectHooks[10])
-	}
-}
-
-// Under "auto" an instance that supports group hooks is swept for project
-// hooks too: it may have been running the project scope before its license
-// changed, and those hooks would otherwise be left behind forever.
-func TestRemoveWebhooks_SweepCoversBothScopesUnderAuto(t *testing.T) {
-	conn, read, write := installed(t, config.HookScopeProject, &gitlab.License{Plan: "premium"})
-
-	err := conn.Where("1 = 1").Delete(&appdb.RegisteredHook{}).Error
-	if err != nil {
-		t.Fatalf("failed to simulate a lost database: %v", err)
-	}
-
-	report, err := RemoveWebhooks(t.Context(), read, write, conn, hookCfg(config.HookScopeAuto), testWebhookURL, CleanupOptions{Sweep: true})
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if len(report.SweptScopes) != 2 {
-		t.Errorf("expected auto to sweep both scopes on a paid instance, got %v", report.SweptScopes)
-	}
-
-	if report.Deleted != 3 || totalHooks(write) != 0 {
-		t.Errorf("expected the project hooks a paid instance was left with to be removed, got %+v", report)
-	}
-}
-
-// A free instance has never had a group hook registered on it, so sweeping
-// for them is a pointless walk of every group on the instance.
-func TestRemoveWebhooks_SweepSkipsGroupsWhereGroupHooksCannotExist(t *testing.T) {
-	conn, read, write := installed(t, config.HookScopeProject, nil)
-
-	report, err := RemoveWebhooks(t.Context(), read, write, conn, hookCfg(config.HookScopeAuto), testWebhookURL, CleanupOptions{Sweep: true})
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if len(report.SweptScopes) != 1 || report.SweptScopes[0] != appdb.HookScopeProject {
-		t.Errorf("expected only the project scope to be swept, got %v", report.SweptScopes)
-	}
-
-	if read.groupsOpt.TopLevelOnly != nil {
-		t.Error("expected no group enumeration on an instance without group hooks")
 	}
 }

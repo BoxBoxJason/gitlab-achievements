@@ -17,9 +17,7 @@ func (c *ReadClient) GetCommit(pid any, sha string, opt *gitlab.GetCommitOptions
 	return commit, nil
 }
 
-// ListCommits iterates every commit matching opt. Set opt.Pagination =
-// "keyset" to use keyset pagination for large repositories; the iterator
-// follows whichever pagination style the response returns.
+// ListCommits iterates every commit matching opt.
 func (c *ReadClient) ListCommits(pid any, opt *gitlab.ListCommitsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Commit, error] {
 	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.Commit, *gitlab.Response, error) {
 		return c.raw.Commits.ListCommits(pid, opt, withExtra(options, reqOpts...)...)

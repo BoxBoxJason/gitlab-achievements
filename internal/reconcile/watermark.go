@@ -12,26 +12,15 @@ import (
 
 const (
 	// completedStateKey is the db.SyncState key holding the moment the last
-	// successful reconciliation pass began. It is the app's record of how
-	// far back the read side is known to be correct.
+	// successful reconciliation pass began.
 	completedStateKey = "reconcile:completed_at"
-	// watermarkSlack is how far before the last successful pass the next
-	// one still reaches.
-	//
-	// The watermark is the moment a pass started, not the moment it
-	// finished, so activity that happened while it ran is already covered
-	// by taking it at face value. This is the margin on top of that, for
-	// the clock skew between this app and the instance it reads: an
-	// instance whose clock runs behind would otherwise date activity just
-	// under a watermark that was never meant to exclude it.
+	// watermarkSlack is how far before the last successful pass the next one
+	// reaches, to absorb clock skew between the app and GitLab.
 	watermarkSlack = time.Hour
 )
 
 // CompletedAt reports when the last successful reconciliation pass began,
-// and whether there has ever been one.
-//
-// It is the app's freshness signal for the read side: the further behind it
-// falls, the longer a lost webhook delivery has gone unhealed.
+// and whether there has been one.
 func CompletedAt(conn *gorm.DB) (time.Time, bool, error) {
 	var state db.SyncState
 
@@ -53,20 +42,10 @@ func CompletedAt(conn *gorm.DB) (time.Time, bool, error) {
 	return completedAt, true, nil
 }
 
-// window resolves the span a pass covers, and how far behind the watermark
-// had fallen.
-//
-// The span is the configured look-back at minimum. It widens to cover
-// everything since the last successful pass whenever that is further back,
-// which is what makes a missed pass (or a week of downtime) heal itself
-// rather than leave a hole nothing will ever revisit. It is deliberately
-// not capped: a window narrower than the gap would silently abandon the
-// part it didn't reach, and the cost of a wide one is requests, which the
-// caller's rate limit already bounds.
-//
-// The returned gap is how much of the window came from the watermark
-// rather than from the look-back, so a caller can report a pass that had
-// ground to make up as distinct from a routine one.
+// window resolves the start of the span a pass covers: the look-back, or
+// the last successful pass minus watermarkSlack when that is earlier. It
+// also returns the gap, how much the window was widened beyond the
+// look-back.
 func window(conn *gorm.DB, startedAt time.Time, lookback time.Duration) (time.Time, time.Duration, error) {
 	since := startedAt.Add(-lookback)
 
@@ -87,12 +66,7 @@ func window(conn *gorm.DB, startedAt time.Time, lookback time.Duration) (time.Ti
 	return fromWatermark, since.Sub(fromWatermark), nil
 }
 
-// markCompleted records startedAt as the point the read side is correct up
-// to.
-//
-// It stores when the pass began rather than when it ended on purpose:
-// activity that happened while the pass was running may have been walked
-// before it existed, so a watermark at the finish line would step over it.
+// markCompleted records startedAt, when the pass began, as the watermark.
 func markCompleted(conn *gorm.DB, startedAt time.Time) error {
 	value := startedAt.UTC().Format(time.RFC3339)
 

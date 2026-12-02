@@ -18,28 +18,32 @@ func mustPolicy(t *testing.T, excludeBots bool, users []string, pattern string) 
 }
 
 func TestPolicy_Decide(t *testing.T) {
+	t.Parallel()
+
 	policy := mustPolicy(t, true, []string{"Renovate", "@dependabot", "4242"}, `^svc-`)
 
 	tests := []struct {
 		name    string
-		subject exclusion.Subject
 		want    exclusion.Reason
+		subject exclusion.Subject
 	}{
-		{"a person takes part", exclusion.Subject{ID: 1, Username: "alice"}, exclusion.Included},
-		{"flagged bot", exclusion.Subject{ID: 2, Username: "deploy", IsBot: true}, exclusion.Bot},
-		{"project access token user", exclusion.Subject{ID: 3, Username: "project_12_bot_3f9a0c2e"}, exclusion.Bot},
-		{"group access token user", exclusion.Subject{ID: 4, Username: "group_7_bot"}, exclusion.Bot},
-		{"ghost user", exclusion.Subject{ID: 5, Username: "ghost"}, exclusion.Bot},
-		{"bot-like but human username", exclusion.Subject{ID: 6, Username: "abbot"}, exclusion.Included},
-		{"configured username, case-insensitive", exclusion.Subject{ID: 7, Username: "renovate"}, exclusion.Configured},
-		{"configured username with @", exclusion.Subject{ID: 8, Username: "dependabot"}, exclusion.Configured},
-		{"configured ID", exclusion.Subject{ID: 4242, Username: "carol"}, exclusion.Configured},
-		{"configured pattern", exclusion.Subject{ID: 9, Username: "svc-ci"}, exclusion.Configured},
-		{"opt-out wins over everything", exclusion.Subject{ID: 10, Username: "renovate", IsBot: true, OptedOut: true}, exclusion.OptedOut},
+		{"a person takes part", exclusion.Included, exclusion.Subject{ID: 1, Username: "alice"}},
+		{"flagged bot", exclusion.Bot, exclusion.Subject{ID: 2, Username: "deploy", IsBot: true}},
+		{"project access token user", exclusion.Bot, exclusion.Subject{ID: 3, Username: "project_12_bot_3f9a0c2e"}},
+		{"group access token user", exclusion.Bot, exclusion.Subject{ID: 4, Username: "group_7_bot"}},
+		{"ghost user", exclusion.Bot, exclusion.Subject{ID: 5, Username: "ghost"}},
+		{"bot-like but human username", exclusion.Included, exclusion.Subject{ID: 6, Username: "abbot"}},
+		{"configured username, case-insensitive", exclusion.Configured, exclusion.Subject{ID: 7, Username: "renovate"}},
+		{"configured username with @", exclusion.Configured, exclusion.Subject{ID: 8, Username: "dependabot"}},
+		{"configured ID", exclusion.Configured, exclusion.Subject{ID: 4242, Username: "carol"}},
+		{"configured pattern", exclusion.Configured, exclusion.Subject{ID: 9, Username: "svc-ci"}},
+		{"opt-out wins over everything", exclusion.OptedOut, exclusion.Subject{ID: 10, Username: "renovate", IsBot: true, OptedOut: true}},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := policy.Decide(test.subject); got != test.want {
 				t.Errorf("Decide(%+v) = %q, want %q", test.subject, got, test.want)
 			}
@@ -48,6 +52,8 @@ func TestPolicy_Decide(t *testing.T) {
 }
 
 func TestPolicy_BotsCanBeIncluded(t *testing.T) {
+	t.Parallel()
+
 	policy := mustPolicy(t, false, nil, "")
 
 	if got := policy.Decide(exclusion.Subject{ID: 1, Username: "project_1_bot", IsBot: true}); got != exclusion.Included {
@@ -56,6 +62,8 @@ func TestPolicy_BotsCanBeIncluded(t *testing.T) {
 }
 
 func TestNewPolicy_RejectsAnInvalidPattern(t *testing.T) {
+	t.Parallel()
+
 	_, err := exclusion.NewPolicy(true, nil, "(unclosed")
 	if err == nil {
 		t.Fatal("expected an invalid pattern to be rejected")

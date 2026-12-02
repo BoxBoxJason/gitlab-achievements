@@ -11,11 +11,11 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
 )
 
-// TestOpen_SQLiteConcurrentWriters guards the defaults sqliteDSN adds. With
-// a bare file DSN, several goroutines running read-then-write transactions
-// at once fail a sizeable share of them with SQLITE_BUSY, which is the shape
-// of what the webhook workers, the backfill, and the sweeps do together.
+// TestOpen_SQLiteConcurrentWriters checks that concurrent read-then-write
+// transactions do not fail with SQLITE_BUSY.
 func TestOpen_SQLiteConcurrentWriters(t *testing.T) {
+	t.Parallel()
+
 	conn, err := db.Open("sqlite://" + filepath.Join(t.TempDir(), "contention.db"))
 	if err != nil {
 		t.Fatalf("failed to open database: %v", err)

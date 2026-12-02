@@ -1,27 +1,12 @@
-// Package gitlabclient talks to a self-hosted GitLab instance over its REST
-// and GraphQL APIs.
+// Package gitlabclient talks to a GitLab instance over its REST and GraphQL
+// APIs.
 //
-// It is split into two client types so that the split is enforced by the
-// compiler rather than by convention:
+// ReadClient wraps a read_api-scoped token and only exposes read operations.
+// WriteClient wraps an api-scoped token and only exposes the mutations this
+// app needs. Neither exposes the underlying *gitlab.Client.
 //
-//   - ReadClient wraps a read_api-scoped token and only exposes Get/List
-//     operations (users, groups, projects, commits, merge requests, issues,
-//     pipelines, events).
-//   - WriteClient wraps an api-scoped token, expected to belong to a service
-//     account whose GitLab role/membership is restricted separately, and
-//     only exposes the mutations this project needs: managing the group and
-//     project webhooks that feed event ingestion, and awarding/revoking
-//     achievements.
-//
-// Neither type embeds the underlying *gitlab.Client, so callers cannot reach
-// past the curated method set to call an operation the token isn't meant
-// to be used for.
-//
-// Retries on 429/5xx responses (honoring the Retry-After header) are
-// handled internally by the underlying HTTP client and require no extra
-// configuration; see gitlab.ClientOptionFunc if that behavior needs
-// tuning (e.g. gitlab.WithoutRetries). WriteClient only retries a 5xx for
-// an idempotent method (see NewWriteClient).
+// Requests answered with 429 or 5xx are retried by client-go, honoring
+// Retry-After. WriteClient only retries a 5xx for idempotent methods.
 package gitlabclient
 
 import (
@@ -56,17 +41,8 @@ func NewReadClient(baseURL, token string, opts ...gitlab.ClientOptionFunc) (*Rea
 }
 
 // NewWriteClient builds a WriteClient for the GitLab instance at baseURL,
-// authenticating with token.
-//
-// Its retries are limited to idempotent methods. Every GraphQL mutation is a
-// POST, and a 5xx can arrive after GitLab has already committed one (a
-// gateway timing out on a slow request, a worker restarting before it
-// answered). Replaying achievementsAward then creates a second award and a
-// second email, and the pass that made the call only ever records the last
-// one, so the rest stay on the recipient's profile for good. A 5xx is
-// instead returned to the caller, which re-reads what GitLab holds before
-// acting again. A 429 is still retried for every method, since GitLab
-// rejects a rate-limited request before acting on it.
+// authenticating with token. A 5xx is only retried for idempotent methods; a
+// 429 is retried for every method.
 func NewWriteClient(baseURL, token string, opts ...gitlab.ClientOptionFunc) (*WriteClient, error) {
 	opts = append([]gitlab.ClientOptionFunc{gitlab.WithOnlyIdempotentRetries()}, opts...)
 
@@ -79,11 +55,7 @@ func NewWriteClient(baseURL, token string, opts ...gitlab.ClientOptionFunc) (*Wr
 }
 
 // newRawClient builds the underlying client, its requests counted under
-// name in the GitLab request metrics.
-//
-// The instrumented HTTP client goes first, so a caller passing its own with
-// gitlab.WithHTTPClient (tests do) still replaces it. It is the same pooled
-// client the library would otherwise build for itself, wrapped.
+// name in the GitLab request metrics. Options in opts take precedence.
 func newRawClient(baseURL, token, name string, opts ...gitlab.ClientOptionFunc) (*gitlab.Client, error) {
 	defaults := []gitlab.ClientOptionFunc{
 		gitlab.WithHTTPClient(&http.Client{Transport: metrics.Transport(name, cleanhttp.DefaultPooledTransport())}),

@@ -1,21 +1,12 @@
 // Package exclusion decides which GitLab users take part in achievements.
 //
-// Three kinds of account are left out:
+// Three kinds of account are excluded: bots, accounts the operator names
+// (by username, GitLab user ID or username pattern), and users who opted
+// out through the API.
 //
-//   - Bots. GitLab flags the users behind project and group access tokens,
-//     service accounts, and its own internal bots, and these would
-//     otherwise earn achievements for every pipeline they trigger and every
-//     merge request a dependency updater opens, and top the leaderboard
-//     doing it. Excluded by default.
-//   - Accounts an operator names, by username, GitLab user ID, or a
-//     username pattern.
-//   - Users who opted themselves out through the API.
-//
-// An excluded user's activity is not counted, they do not appear on the
-// leaderboard or in the API, and no further awards are pushed to GitLab for
-// them. Nothing already on their GitLab profile is withdrawn: an award is
-// the recipient's to hide, and deleting one is not something to do on their
-// behalf.
+// An excluded user's activity is not counted, they do not appear in the
+// API, and no further awards are pushed to GitLab for them. Existing awards
+// are left in place.
 package exclusion
 
 import (
@@ -40,14 +31,8 @@ const (
 	OptedOut Reason = "opted_out"
 )
 
-// botUsernames matches the usernames GitLab generates for its bot accounts:
-// the users behind project and group access tokens, and the ghost user that
-// inherits a deleted account's contributions.
-//
-// It backs up GitLab's own bot flag rather than replacing it. The flag is
-// authoritative but needs an API call, and this pattern decides correctly
-// for the commonest bots before that call has been made or while GitLab
-// cannot answer it.
+// botUsernames matches the usernames GitLab generates for project and group
+// access token users and the ghost user.
 var botUsernames = regexp.MustCompile(`^(?:(?:project|group)_\d+_bot(?:_[0-9a-f]+)?|ghost\d*)$`)
 
 // Policy is the operator's exclusion configuration.
@@ -107,10 +92,8 @@ func NewPolicy(excludeBots bool, users []string, pattern string) (Policy, error)
 	return policy, nil
 }
 
-// Decide returns why subject is excluded, or Included.
-//
-// A user's own opt-out is reported ahead of anything else, so that the
-// reason recorded for them is the one they can act on.
+// Decide returns why subject is excluded, or Included. An opt-out takes
+// precedence over every other reason.
 func (p Policy) Decide(subject Subject) Reason {
 	if subject.OptedOut {
 		return OptedOut

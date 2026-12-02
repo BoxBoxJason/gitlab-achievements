@@ -12,10 +12,7 @@ import (
 )
 
 const (
-	// identityCacheEntries bounds the cache. Far above the number of people
-	// who could plausibly be using the API within one TTL, it exists only
-	// so a stream of distinct tokens cannot grow it without limit (and
-	// tokens GitLab rejects are never cached in the first place).
+	// identityCacheEntries bounds the identity cache.
 	identityCacheEntries = 10_000
 )
 
@@ -24,16 +21,11 @@ const (
 var ErrForbidden = errors.New("not allowed to use this api")
 
 // MembershipChecker reports whether a GitLab user belongs to the group the
-// API is restricted to, inherited membership included. It is satisfied by
-// a closure over *gitlabclient.ReadClient.
+// API is restricted to, inherited membership included.
 type MembershipChecker func(ctx context.Context, gitlabUserID int64) (bool, error)
 
-// authorizingVerifier restricts a Verifier to members of one group.
-//
-// Instance administrators are let through whether or not they are members:
-// they can read everything on the instance anyway, including this app's
-// database, so refusing them would protect nothing and only confuse the
-// person most likely to be debugging the deployment.
+// authorizingVerifier restricts a Verifier to members of one group and
+// instance administrators.
 type authorizingVerifier struct {
 	inner    Verifier
 	isMember MembershipChecker
@@ -62,34 +54,16 @@ func (v *authorizingVerifier) Verify(ctx context.Context, token string) (*gitlab
 	return identity, nil
 }
 
-// cachingVerifier remembers verifications for a short while.
-//
-// Without it every API request costs a GitLab round-trip, so a page making
-// five calls makes five more against the instance. A cached identity is
-// trusted for ttl: that is how long a token revoked on GitLab (or a user
-// removed from the allowed group) keeps working here, which is the price of
-// the cache and why the TTL is short and configurable down to off.
-//
-// A refusal for being outside the allowed group is cached for ttl too, so a
-// user added to the group may wait that long to get in. Left uncached, any
-// account on the instance could spend a membership lookup on this app's
-// read token with every request it sent, which a cached member never costs.
-//
-// Every other failure is asked about again every time, so a token that
-// starts working (GitLab back up) does so at once. A token GitLab rejects
-// needs no cache: sending it costs the sender nothing, and a stream of
-// fresh ones would miss any cache anyway.
-//
-// Tokens are keyed by their SHA-256, so the cache never holds a credential
-// in the clear.
+// cachingVerifier caches successful verifications, and refusals for being
+// outside the allowed group, for ttl. Other failures are not cached. Tokens
+// are keyed by their SHA-256.
 type cachingVerifier struct {
 	inner   Verifier
 	entries map[[sha256.Size]byte]cachedIdentity
 	now     func() time.Time
-	// order lists keys as they were stored. Every entry lives for the same
-	// ttl, so this is also the order they expire in, and the oldest entry
-	// is always at the front. It may still name keys since forgotten or
-	// stored again; evict skips those, so each is looked at once.
+	// order lists keys in the order they were stored, which is also the order
+	// they expire in. It may name keys that were since removed or stored
+	// again.
 	order []queuedKey
 	ttl   time.Duration
 	mu    sync.Mutex
@@ -143,14 +117,14 @@ func (v *cachingVerifier) Verify(ctx context.Context, token string) (*gitlabclie
 
 	identity, err := v.inner.Verify(ctx, token)
 	if errors.Is(err, ErrForbidden) {
-		v.store(key, cachedIdentity{denial: err})
+		v.store(key, &cachedIdentity{denial: err})
 	}
 
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the inner verifier's error is the answer, unchanged
 	}
 
-	v.store(key, cachedIdentity{identity: *identity})
+	v.store(key, &cachedIdentity{identity: *identity})
 
 	return identity, nil
 }
@@ -184,7 +158,7 @@ func (v *cachingVerifier) lookup(key [sha256.Size]byte) (cachedIdentity, bool) {
 }
 
 // store remembers entry under key for ttl.
-func (v *cachingVerifier) store(key [sha256.Size]byte, entry cachedIdentity) {
+func (v *cachingVerifier) store(key [sha256.Size]byte, entry *cachedIdentity) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -193,15 +167,12 @@ func (v *cachingVerifier) store(key [sha256.Size]byte, entry cachedIdentity) {
 
 	expires := now.Add(v.ttl)
 	entry.expires = expires
-	v.entries[key] = entry
+	v.entries[key] = *entry
 	v.order = append(v.order, queuedKey{key: key, expires: expires})
 }
 
-// evict drops entries from the front of order: every one that has expired,
-// then, while the cache is still full, the live ones closest to expiring.
-// Which live entry goes hardly matters, since all it costs is one extra
-// GitLab call for whoever held it. Each queued key is popped once, so this
-// stays cheap however full the cache is.
+// evict drops expired entries from the front of order, then the oldest
+// live ones while the cache is full.
 func (v *cachingVerifier) evict(now time.Time) {
 	for len(v.order) > 0 {
 		oldest := v.order[0]

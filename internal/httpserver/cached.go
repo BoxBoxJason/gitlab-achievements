@@ -8,27 +8,20 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// cachedCheckTimeout bounds the one check a window's callers share. It is
-// cut loose from whichever request started it, so that request going away
-// cannot fail the check for everyone waiting on it.
+// cachedCheckTimeout bounds a shared check run, which does not inherit the
+// triggering request's cancellation.
 const cachedCheckTimeout = 5 * time.Second
 
-// Cached wraps check so it runs at most once per ttl, however many callers
-// ask: concurrent callers share one run, and every caller within ttl of it
-// gets its answer, failure included.
-//
-// It exists for checks that cost something upstream. /readyz is served on
-// the public listener without authentication, so an uncached check that
-// calls GitLab with this app's read token lets anybody spend that token,
-// and its client's rate limit, at whatever rate they can send requests. A
-// ttl under the probe period leaves the orchestrator's own probes as fresh
-// as before.
+// Cached wraps check so it runs at most once per ttl. Concurrent callers
+// share one run, and callers within ttl of it get its result, failure
+// included.
 func Cached(check Checker, ttl time.Duration) Checker {
 	cached := &cachedChecker{check: check, ttl: ttl, now: time.Now}
 
 	return cached.run
 }
 
+// cachedChecker holds the last result of a check.
 type cachedChecker struct {
 	checkedAt time.Time
 	err       error
@@ -40,6 +33,7 @@ type cachedChecker struct {
 	checked   bool
 }
 
+// run returns the cached result, or runs the check.
 func (c *cachedChecker) run(ctx context.Context) error {
 	if err, ok := c.recent(); ok {
 		return err

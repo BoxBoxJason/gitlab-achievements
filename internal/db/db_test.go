@@ -21,6 +21,8 @@ func openTestDB(t *testing.T) *gorm.DB {
 }
 
 func TestOpen_SQLite(t *testing.T) {
+	t.Parallel()
+
 	conn := openTestDB(t)
 
 	sqlDB, err := conn.DB()
@@ -28,12 +30,14 @@ func TestOpen_SQLite(t *testing.T) {
 		t.Fatalf("failed to access underlying database connection: %v", err)
 	}
 
-	if err := sqlDB.Ping(); err != nil {
+	if err = sqlDB.Ping(); err != nil {
 		t.Fatalf("expected the in-memory database to be reachable, got: %v", err)
 	}
 }
 
 func TestOpen_UnreachableInstances(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		dsn  string
@@ -45,6 +49,8 @@ func TestOpen_UnreachableInstances(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := db.Open(tc.dsn)
 			if err == nil {
 				t.Fatalf("expected an error connecting to a nonexistent %s instance, got nil", tc.name)
@@ -54,16 +60,19 @@ func TestOpen_UnreachableInstances(t *testing.T) {
 }
 
 func TestOpen_MissingScheme(t *testing.T) {
+	t.Parallel()
+
 	_, err := db.Open("not a valid dsn")
 	if err == nil {
 		t.Fatal("expected an error for a DSN without a scheme, got nil")
 	}
 }
 
-// TestOpen_DSNErrorsOmitCredentials guards against the password reaching
-// the logs: a DSN the app can't parse is reported on every restart of a
-// process that crash-loops on it, to anyone who can read its output.
+// TestOpen_DSNErrorsOmitCredentials checks that DSN errors do not quote the
+// password.
 func TestOpen_DSNErrorsOmitCredentials(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]string{
 		"libpq keyword form":         "host=db user=achievements password=s3cret dbname=achievements",
 		"native MySQL DSN":           "achievements:s3cret@tcp(db:3306)/achievements?parseTime=true",
@@ -73,6 +82,8 @@ func TestOpen_DSNErrorsOmitCredentials(t *testing.T) {
 
 	for name, dsn := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := db.Open(dsn)
 			if err == nil {
 				t.Fatal("expected an error, got nil")
@@ -86,6 +97,8 @@ func TestOpen_DSNErrorsOmitCredentials(t *testing.T) {
 }
 
 func TestOpen_UnsupportedScheme(t *testing.T) {
+	t.Parallel()
+
 	_, err := db.Open("mongodb://user:pass@localhost/db")
 	if err == nil {
 		t.Fatal("expected an error for an unsupported DSN scheme, got nil")
@@ -97,6 +110,8 @@ func TestOpen_UnsupportedScheme(t *testing.T) {
 }
 
 func TestMigrate(t *testing.T) {
+	t.Parallel()
+
 	conn := openTestDB(t)
 
 	if err := db.Migrate(conn); err != nil {
@@ -120,6 +135,8 @@ func TestMigrate(t *testing.T) {
 }
 
 func TestMigrate_Idempotent(t *testing.T) {
+	t.Parallel()
+
 	conn := openTestDB(t)
 
 	if err := db.Migrate(conn); err != nil {
