@@ -55,9 +55,7 @@ func (g *gatedAwardWriter) AwardAchievement(achievementID, userID int64, opt *gi
 
 // TestReconcileAwards_OverlappingPassesAwardOnce checks that concurrent
 // passes do not award the same tier twice.
-func TestReconcileAwards_OverlappingPassesAwardOnce(t *testing.T) {
-	t.Parallel()
-
+func TestReconcileAwards_OverlappingPassesAwardOnce(t *testing.T) { //nolint:paralleltest // replaces the package-wide awardsLeaseOptions
 	previous := awardsLeaseOptions
 	awardsLeaseOptions = appdb.LeaseOptions{Retry: 10 * time.Millisecond}
 
