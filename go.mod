@@ -7,11 +7,11 @@ require (
 	github.com/hashicorp/go-cleanhttp v0.5.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/spf13/cobra v1.10.2
-	github.com/spf13/pflag v1.0.10
-	gitlab.com/gitlab-org/api/client-go/v3 v3.40.0
+	github.com/spf13/pflag v1.1.0
+	gitlab.com/gitlab-org/api/client-go/v3 v3.57.0
 	go.uber.org/zap v1.28.0
-	golang.org/x/oauth2 v0.37.0
-	golang.org/x/sync v0.24.0
+	golang.org/x/oauth2 v0.38.0
+	golang.org/x/sync v0.25.0
 	golang.org/x/time v0.16.0
 	gorm.io/driver/mysql v1.6.0
 	gorm.io/driver/postgres v1.6.3

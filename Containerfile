@@ -1,4 +1,4 @@
-FROM docker.io/library/node:26.12.1-alpine3.24@sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797 AS web
+FROM docker.io/library/node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web
 
 # The frontend is built first and compiled into the binary below, so an
 # image always serves the frontend made for its own API. The lockfile is
@@ -24,7 +24,7 @@ ENV GO111MODULE=on \
 RUN apk add --no-cache make git && \
   make build
 
-FROM docker.io/library/alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a AS security_provider
+FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS security_provider
 
 # The final image has no package manager, so everything the binary needs from
 # a distribution is assembled here: an unprivileged account to run as, and the
