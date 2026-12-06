@@ -26,7 +26,7 @@ Available Commands:
 
 Flags:
       --achievements-namespace string     Full path of the namespace that owns the achievement definitions
-      --allow-opt-out                     Let users leave themselves out through the API (needs --api-auth gitlab) (default true)
+      --allow-opt-out[=true|false]        Let users leave themselves out through the API (needs --api-auth gitlab) (default true)
       --api-allowed-group string          Full path of a GitLab group; only its members (and instance admins) may use the API
       --api-auth string                   What the read API requires of callers (none, gitlab); gitlab verifies a GitLab token on every request (default "none")
       --api-auth-cache-ttl duration       How long a verified GitLab credential is trusted before asking GitLab again (also how long a revoked token keeps working); 0 disables (default 1m0s)
@@ -34,7 +34,7 @@ Flags:
       --backfill-rate float               Requests per second the historical backfill is allowed to issue (default 5)
       --backfill-since string             How far back the historical backfill reaches, as a date (2006-01-02) or duration (720h); empty walks everything
       --database-dsn string               Database connection string (postgres://, sqlite://, mysql://, or sqlserver://); defaults to "sqlite:///var/lib/gitlab-achievements/data.db"
-      --exclude-bots                      Leave out accounts GitLab flags as bots: access token users, service accounts, GitLab's own bots (default true)
+      --exclude-bots[=true|false]         Leave out accounts GitLab flags as bots: access token users, service accounts, GitLab's own bots (default true)
       --exclude-username-pattern string   Regular expression (RE2); users whose username matches are left out of achievements
       --exclude-users strings             Usernames or GitLab user IDs to leave out of achievements, comma-separated
       --frontend-csp string               Content Security Policy for --frontend-dir; empty uses the built-in frontend's, "off" sends none
@@ -42,7 +42,7 @@ Flags:
       --gitlab-read-token string          Read-only GitLab token (read_api scope)
       --gitlab-url string                 Base URL of the GitLab instance
       --gitlab-write-token string         Write-capable GitLab token (api scope), scoped down by role
-  -h, --help                              help for gitlab-achievements
+  -h, --help[=true|false]                 help for gitlab-achievements
       --hook-rate float                   Groups or projects per second the webhook registration sweep works through (default 20)
       --hook-scope string                 Which webhooks to register for event ingestion (auto, group, project); auto picks group hooks where the license allows them (default "auto")
       --listen-addr string                Address the HTTP server listens on (default ":8080")
@@ -57,7 +57,7 @@ Flags:
       --reconcile-lookback duration       How far back each reconciliation pass reaches; must exceed --reconcile-interval so passes overlap (default 48h0m0s)
       --session-lifetime duration         How long a browser stays logged in; sessions renew their GitLab token as it runs out (default 168h0m0s)
       --session-secret string             Key for encrypting the GitLab tokens browser sessions hold, at least 32 characters; required when --api-auth is gitlab
-  -v, --version                           version for gitlab-achievements
+  -v, --version[=true|false]              version for gitlab-achievements
       --webhook-secret string             Secret token used to validate incoming GitLab webhook deliveries
       --webhook-url string                Base URL GitLab uses to deliver webhooks; defaults to --public-url
 
@@ -77,7 +77,7 @@ Usage:
   gitlab-achievements backfill [flags]
 
 Flags:
-  -h, --help   help for backfill
+  -h, --help[=true|false]   help for backfill
 ```
 
 It also takes every flag of [gitlab-achievements](#gitlab-achievements).
@@ -97,7 +97,7 @@ Usage:
   gitlab-achievements reconcile [flags]
 
 Flags:
-  -h, --help   help for reconcile
+  -h, --help[=true|false]   help for reconcile
 ```
 
 It also takes every flag of [gitlab-achievements](#gitlab-achievements).
@@ -117,10 +117,10 @@ Usage:
   gitlab-achievements uninstall [flags]
 
 Flags:
-      --dry-run             Report what would be removed without removing anything
-  -h, --help                help for uninstall
-      --keep-achievements   Remove only the webhooks, leaving the achievement definitions and the awards users earned in place
-      --sweep               Also enumerate the instance and remove hooks pointing at this app, and achievements in the namespace matching its catalog, that it has no record of, for a lost or restored database
+      --dry-run[=true|false]             Report what would be removed without removing anything
+  -h, --help[=true|false]                help for uninstall
+      --keep-achievements[=true|false]   Remove only the webhooks, leaving the achievement definitions and the awards users earned in place
+      --sweep[=true|false]               Also enumerate the instance and remove hooks pointing at this app, and achievements in the namespace matching its catalog, that it has no record of, for a lost or restored database
 ```
 
 It also takes every flag of [gitlab-achievements](#gitlab-achievements).
