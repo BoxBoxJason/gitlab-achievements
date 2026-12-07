@@ -17,7 +17,7 @@ Each criteria is checked on four paths, every one against a database of its own:
 | `backfill` | The `backfill` subcommand, on a fresh database | The Events API and Pipelines API translation |
 | `reconcile` | The `reconcile` subcommand, after a backfill floored in 2099 that reads nothing | The reconciliation pass on its own |
 
-Most expectations are exact, so a criteria that counts one action twice fails as surely as one that does not count it at all. Pushes and commits are floors, because GitLab adds pushes of its own (a merge is one, carrying every commit it brings in).
+Most expectations are exact, so a criteria that counts one action twice fails as surely as one that does not count it at all. Pushes are floors, because GitLab adds pushes of its own (a merge is one). Commits are exact: a merge credits its merger with the merge commit only, not the commits it brings in.
 
 The criteria the Events API has no record of (jobs, deployments, emoji, resolved discussions, fast merges) are reported as `n/a` on the read paths. Night owl and early bird are not asserted, because whether they move depends on when the suite runs.
 

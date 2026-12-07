@@ -21,6 +21,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
@@ -46,6 +47,9 @@ type historyReader interface {
 
 // Options tunes a backfill run.
 type Options struct {
+	// Commits credits pushers with the commits they authored. Nil credits
+	// no commits.
+	Commits eventsapi.CommitAuthorship
 	// Since bounds how far back the walk reaches. The zero value walks the
 	// full history.
 	Since time.Time

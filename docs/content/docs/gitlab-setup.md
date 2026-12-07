@@ -15,7 +15,7 @@ Work through it once, then pick a target: [Kubernetes]({{< relref "/docs/deploym
 | GitLab **16.6 or later**, self-hosted | Achievements do not exist before it |
 | A **group** to own the achievement definitions | The 330 definitions are created in it |
 | A **read credential** (`read_api`) | All data fetching: backfill, event enrichment |
-| A **write credential** (`api`, instance Admin) | Registering webhooks, creating and awarding achievements |
+| A **write credential** (`api`, instance Admin) | Registering webhooks, creating and awarding achievements, reading pushers' emails to credit commits to their authors |
 | A **URL GitLab can reach** | Webhook deliveries are pushed to it |
 | A **database** | All state lives here, not on GitLab |
 

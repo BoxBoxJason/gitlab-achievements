@@ -49,7 +49,6 @@ func TestDedupKeysAgree_Push(t *testing.T) {
 	})
 
 	agreesOn(t, activity.KindPush, live, historical)
-	agreesOn(t, activity.KindCommit, live, historical)
 }
 
 func TestDedupKeysAgree_BranchCreation(t *testing.T) {
@@ -73,7 +72,6 @@ func TestDedupKeysAgree_BranchCreation(t *testing.T) {
 
 	agreesOn(t, activity.KindPush, live, historical)
 	agreesOn(t, activity.KindBranchCreated, live, historical)
-	agreesOn(t, activity.KindCommit, live, historical)
 }
 
 // A ref deletion is where the two payloads describe the same thing most

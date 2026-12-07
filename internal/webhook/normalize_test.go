@@ -36,7 +36,7 @@ func findKind(t *testing.T, events []activity.Event, kind activity.Kind) *activi
 	return nil
 }
 
-func TestNormalize_PushCountsThePushAndItsCommits(t *testing.T) {
+func TestNormalize_PushCountsThePushButNotItsCommits(t *testing.T) {
 	t.Parallel()
 
 	events := normalize(&gitlab.PushEvent{
@@ -47,13 +47,8 @@ func TestNormalize_PushCountsThePushAndItsCommits(t *testing.T) {
 		TotalCommitsCount: 3,
 	}, receivedAt)
 
-	if len(events) != 2 {
-		t.Fatalf("expected a push and its commits, got %v", kindsOf(events))
-	}
-
-	commits := findKind(t, events, activity.KindCommit)
-	if commits.Weight() != 3 {
-		t.Errorf("expected the push's 3 commits to be carried as the activity's weight, got %d", commits.Weight())
+	if len(events) != 1 {
+		t.Fatalf("expected the push alone, its commits being credited by authorship, got %v", kindsOf(events))
 	}
 
 	push := findKind(t, events, activity.KindPush)
@@ -63,23 +58,6 @@ func TestNormalize_PushCountsThePushAndItsCommits(t *testing.T) {
 
 	if !push.OccurredAt.Equal(receivedAt) {
 		t.Errorf("expected a push with no timestamp of its own to be dated on receipt, got %v", push.OccurredAt)
-	}
-}
-
-func TestNormalize_PushReportsTheTrueCommitCountRatherThanTheTruncatedArray(t *testing.T) {
-	t.Parallel()
-
-	// GitLab caps the commits array on large pushes but always reports the
-	// real total, so the total is what must be counted.
-	events := normalize(&gitlab.PushEvent{
-		UserID: 10, UserUsername: "alice", ProjectID: 1,
-		Ref: "refs/heads/main", Before: "aaaa", After: "bbbb",
-		Commits:           []*gitlab.PushEventCommit{{ID: "c1"}, {ID: "c2"}},
-		TotalCommitsCount: 87,
-	}, receivedAt)
-
-	if got := findKind(t, events, activity.KindCommit).Weight(); got != 87 {
-		t.Errorf("expected the reported total of 87 commits, got %d", got)
 	}
 }
 

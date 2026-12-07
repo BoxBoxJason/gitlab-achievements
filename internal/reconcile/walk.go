@@ -29,9 +29,14 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 			return fmt.Errorf("failed to list events for project %d: %w", projectID, err)
 		}
 
+		commits, commitsErr := eventsapi.AuthoredCommits(ctx, r.commits, event)
+		if commitsErr != nil {
+			return fmt.Errorf("project %d: %w", projectID, commitsErr)
+		}
+
 		activities := append(eventsapi.NormalizeProjectEvent(event), eventsapi.NormalizeWikiPageEvent(event, r.projectPath)...)
 
-		processErr := r.process(ctx, activities)
+		processErr := r.process(ctx, append(activities, commits...))
 		if processErr != nil {
 			return processErr
 		}

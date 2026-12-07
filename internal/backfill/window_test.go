@@ -127,7 +127,7 @@ func TestRun_StopsAtTheCeilingWhereLiveIngestionTakesOver(t *testing.T) {
 
 	processor := &recorder{}
 
-	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling})
+	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling, Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestRun_CountsActivityBelowTheCeiling(t *testing.T) {
 
 	ceiling := time.Date(2024, time.May, 4, 0, 0, 0, 0, time.UTC)
 
-	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling})
+	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling, Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -175,7 +175,7 @@ func TestRun_CountsActivityWhoseDateGitLabDidNotReport(t *testing.T) {
 
 	ceiling := time.Date(2024, time.May, 3, 9, 0, 0, 0, time.UTC)
 
-	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling})
+	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling, Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}

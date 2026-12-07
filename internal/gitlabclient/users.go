@@ -55,3 +55,30 @@ func (c *ReadClient) IsBot(ctx context.Context, gitlabUserID int64) (bool, error
 
 	return user.Bot, nil
 }
+
+// UserEmails returns the user's primary, commit, public and confirmed
+// secondary email addresses. Private addresses require an instance-admin
+// token.
+func (c *WriteClient) UserEmails(ctx context.Context, gitlabUserID int64) ([]string, error) {
+	user, _, err := c.raw.Users.GetUser(gitlabUserID, nil, gitlab.WithContext(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
+
+	emails := []string{user.Email, user.CommitEmail, user.PublicEmail}
+
+	secondary, _, err := c.raw.Users.ListEmailsForUser(gitlabUserID, &gitlab.ListEmailsForUserOptions{
+		ListOptions: gitlab.ListOptions{PerPage: maxPerPage},
+	}, gitlab.WithContext(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list user emails: %w", err)
+	}
+
+	for _, email := range secondary {
+		if email.ConfirmedAt != nil {
+			emails = append(emails, email.Email)
+		}
+	}
+
+	return emails, nil
+}

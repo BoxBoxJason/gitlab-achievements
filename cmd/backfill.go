@@ -17,6 +17,7 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/bootstrap"
 	"github.com/boxboxjason/gitlab-achievements/internal/config"
 	"github.com/boxboxjason/gitlab-achievements/internal/engine"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 	"github.com/boxboxjason/gitlab-achievements/internal/logging"
 	"github.com/boxboxjason/gitlab-achievements/internal/metrics"
@@ -157,9 +158,10 @@ func executeBackfill(
 	)
 
 	report, err := backfill.Run(ctx, readClient, conn, achievements, backfill.Options{
-		Since: since,
-		Until: until,
-		Force: force,
+		Since:   since,
+		Until:   until,
+		Force:   force,
+		Commits: eventsapi.NewCounter(writeClient, readClient),
 	})
 	if err != nil {
 		return fmt.Errorf("historical backfill failed: %w", err)

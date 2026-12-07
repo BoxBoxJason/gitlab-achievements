@@ -13,7 +13,7 @@ func TestRun_WalksEventsAndPipelinesThroughTheProcessor(t *testing.T) {
 	read := oneProjectInstance()
 	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, processor, Options{})
+	report, err := Run(t.Context(), read, conn, processor, Options{Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}

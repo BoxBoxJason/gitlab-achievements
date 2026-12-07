@@ -19,6 +19,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/metrics"
 )
 
@@ -68,6 +69,12 @@ type pipelineHistory interface {
 	LastPipelineOutcome(pid any, ref string, beforeID int64, options ...gitlab.RequestOptionFunc) (gitlab.BuildStateValue, error)
 }
 
+// commitAuthorship counts the commits of a push authored by its pusher,
+// satisfied by *eventsapi.Counter.
+type commitAuthorship interface {
+	Authored(ctx context.Context, push *eventsapi.Push) (int64, error)
+}
+
 // apiFetchTimeout bounds the trip to the API a delivery may cost, well
 // inside the time GitLab waits for a hook to answer.
 const apiFetchTimeout = 5 * time.Second
@@ -81,6 +88,7 @@ type Receiver struct {
 	discussions discussionSource
 	releases    releaseSource
 	pipelines   pipelineHistory
+	authors     commitAuthorship
 	secret      string
 }
 
@@ -102,6 +110,12 @@ func WithReleases(source releaseSource) ReceiverOption {
 // successful one, to detect build fixes.
 func WithPipelineHistory(source pipelineHistory) ReceiverOption {
 	return func(r *Receiver) { r.pipelines = source }
+}
+
+// WithAuthorship lets the receiver credit a push's commits to its pusher,
+// for those the pusher authored. Without it, commits are not credited.
+func WithAuthorship(counter commitAuthorship) ReceiverOption {
+	return func(r *Receiver) { r.authors = counter }
 }
 
 // NewReceiver builds a Receiver that authenticates deliveries against
