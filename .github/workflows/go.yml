@@ -73,8 +73,6 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,20 +94,40 @@ jobs:
             /home/runner/go/bin
           key: ${{ runner.os }}-go${{ steps.setup-go.outputs.go-version }}-tools-${{ hashFiles('Makefile') }}-test
 
+      # Same-repository PRs get the page committed by the docs job; others must commit it themselves.
       - name: Generate CLI reference
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: make docs-generate
 
       - name: Run Test (Makefile)
         run: make test
 
-      # Commit the new CLI reference if it changed, so the PR can be merged with the updated docs.
+  docs:
+    name: CLI reference
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+          cache: true
+
+      - name: Generate CLI reference
+        run: make docs-generate
+
       - name: Commit CLI reference
-        if: github.event_name == 'pull_request'
         uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
         with:
           commit_message: "docs(auto): update CLI reference"
           file_pattern: docs/content/docs/cli-reference.md
+          # Listed in renovate.json's gitIgnoredAuthors.
+          commit_author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 
   govulncheck:
     name: Vulnerability check
