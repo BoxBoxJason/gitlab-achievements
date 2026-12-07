@@ -18,8 +18,7 @@ type CommitAuthorship interface {
 // AuthoredCommits credits a branch push event's author with the commits of
 // the push they authored. Other events, and a nil counter, yield nothing.
 func AuthoredCommits(ctx context.Context, counter CommitAuthorship, event *gitlab.ProjectEvent) ([]activity.Event, error) {
-	if counter == nil || event == nil || event.AuthorID == 0 ||
-		event.PushData.RefType != refTypeBranch || event.PushData.CommitCount <= 0 {
+	if counter == nil || !CreditsCommits(event) {
 		return nil, nil
 	}
 
@@ -42,4 +41,11 @@ func AuthoredCommits(ctx context.Context, counter CommitAuthorship, event *gitla
 	base.DedupKey = pushDedupKey(event)
 
 	return []activity.Event{activityFrom(&base, activity.KindCommit, authored)}, nil
+}
+
+// CreditsCommits reports whether the event is a branch push with commits,
+// the only events AuthoredCommits credits.
+func CreditsCommits(event *gitlab.ProjectEvent) bool {
+	return event != nil && event.AuthorID != 0 &&
+		event.PushData.RefType == refTypeBranch && event.PushData.CommitCount > 0
 }

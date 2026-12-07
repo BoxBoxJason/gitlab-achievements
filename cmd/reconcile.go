@@ -149,6 +149,7 @@ func executeReconcile(ctx context.Context, cfg *config.Config, conn *gorm.DB, wr
 	report, err := reconcile.Run(ctx, readClient, conn, achievements, reconcile.Options{
 		Lookback: cfg.ReconcileLookback,
 		Commits:  eventsapi.NewCounter(writeClient, readClient),
+		Actors:   achievements,
 	})
 	if err != nil {
 		return fmt.Errorf("activity reconciliation failed: %w", err)

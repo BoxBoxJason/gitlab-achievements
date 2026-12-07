@@ -50,11 +50,20 @@ type Options struct {
 	// Commits credits pushers with the commits they authored. Nil credits
 	// no commits.
 	Commits eventsapi.CommitAuthorship
+	// Actors skips commit lookups for pushers it excludes. Nil looks up
+	// every pusher.
+	Actors ActorFilter
 	// Now overrides the clock, for tests. The zero value uses time.Now.
 	Now func() time.Time
 	// Lookback is the minimum window a pass covers, counted back from the
 	// moment it starts. It should exceed the interval between passes.
 	Lookback time.Duration
+}
+
+// ActorFilter decides whether a user's activity is left out, satisfied by
+// *engine.Engine.
+type ActorFilter interface {
+	Excludes(ctx context.Context, gitlabUserID int64, username string) (bool, error)
 }
 
 // Report summarizes what a pass did.
@@ -96,6 +105,7 @@ func Run(ctx context.Context, read activityReader, conn *gorm.DB, processor acti
 		read:      read,
 		processor: processor,
 		commits:   opts.Commits,
+		actors:    opts.Actors,
 		since:     since,
 		report:    Report{Since: since, Until: startedAt, Gap: gap},
 	}
@@ -118,6 +128,7 @@ type runner struct {
 	read      activityReader
 	processor activity.Processor
 	commits   eventsapi.CommitAuthorship
+	actors    ActorFilter
 	// projectPath is the path of the project being walked, which wiki page
 	// keys use.
 	projectPath string

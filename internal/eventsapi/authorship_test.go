@@ -21,11 +21,7 @@ type fakeEmails struct {
 func (f *fakeEmails) UserEmails(_ context.Context, userID int64) ([]string, error) {
 	f.lookups++
 
-	if f.err != nil {
-		return nil, f.err
-	}
-
-	return f.emails[userID], nil
+	return f.emails[userID], f.err
 }
 
 // fakeCommits serves canned commits and records the requests made.
@@ -226,6 +222,44 @@ func TestAuthored_OtherFailuresAreReturned(t *testing.T) {
 	_, err = NewCounter(aliceEmails(), &fakeCommits{err: unavailable}).Authored(t.Context(), push)
 	if !errors.Is(err, unavailable) {
 		t.Errorf("expected the commit listing failure, got %v", err)
+	}
+}
+
+func TestAuthored_UnpermittedLookupsCreditWhatCanBeRead(t *testing.T) {
+	t.Parallel()
+
+	push := &Push{ProjectID: 1, PusherID: 10, Before: "aaaa", After: "bbbb", Total: 2}
+	forbidden := &gitlab.ErrorResponse{StatusCode: http.StatusForbidden}
+
+	partial := &fakeEmails{err: forbidden, emails: map[int64][]string{10: {"alice@example.com"}}}
+	commits := &fakeCommits{commits: authoredBy("alice@example.com", "alice@work.example")}
+
+	got, err := NewCounter(partial, commits).Authored(t.Context(), push)
+	if err != nil || got != 1 {
+		t.Errorf("unlisted secondary emails: expected 1 and no error, got %d, %v", got, err)
+	}
+
+	got, err = NewCounter(aliceEmails(), &fakeCommits{err: forbidden}).Authored(t.Context(), push)
+	if err != nil || got != 0 {
+		t.Errorf("unlisted commits: expected 0 and no error, got %d, %v", got, err)
+	}
+}
+
+func TestAuthored_CachesUnpermittedEmailLookups(t *testing.T) {
+	t.Parallel()
+
+	emails := &fakeEmails{err: &gitlab.ErrorResponse{StatusCode: http.StatusForbidden}}
+	counter := NewCounter(emails, &fakeCommits{})
+	push := &Push{ProjectID: 1, PusherID: 10, Before: "aaaa", After: "bbbb", Total: 1}
+
+	for range 3 {
+		if _, err := counter.Authored(t.Context(), push); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+	}
+
+	if emails.lookups != 1 {
+		t.Errorf("expected one email lookup for three pushes, got %d", emails.lookups)
 	}
 }
 

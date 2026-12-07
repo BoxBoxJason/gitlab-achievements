@@ -89,7 +89,7 @@ func NormalizeProjectEvent(event *gitlab.ProjectEvent) []activity.Event {
 func eventBase(event *gitlab.ProjectEvent) activity.Event {
 	return activity.Event{
 		OccurredAt:     ParseEventTime(event.CreatedAt),
-		ActorUsername:  eventAuthorUsername(event),
+		ActorUsername:  EventAuthorUsername(event),
 		ActorAvatarURL: event.Author.AvatarURL,
 		ActorID:        event.AuthorID,
 		ProjectID:      event.ProjectID,
@@ -281,9 +281,9 @@ func activityFrom(base *activity.Event, kind activity.Kind, count int64) activit
 	return event
 }
 
-// eventAuthorUsername returns the author's username from whichever field
+// EventAuthorUsername returns the author's username from whichever field
 // the event fills.
-func eventAuthorUsername(event *gitlab.ProjectEvent) string {
+func EventAuthorUsername(event *gitlab.ProjectEvent) string {
 	if event.AuthorUsername != "" {
 		return event.AuthorUsername
 	}

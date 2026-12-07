@@ -8,6 +8,7 @@ import (
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
+	"go.uber.org/zap"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
@@ -20,7 +21,8 @@ const maxInspectedCommits = 100
 const emailTTL = time.Hour
 
 // EmailSource returns a user's email addresses, satisfied by
-// *gitlabclient.WriteClient.
+// *gitlabclient.WriteClient. On error, any addresses it returns are the
+// ones it could read.
 type EmailSource interface {
 	UserEmails(ctx context.Context, gitlabUserID int64) ([]string, error)
 }
@@ -77,7 +79,9 @@ func NewCounter(emails EmailSource, commits CommitSource) *Counter {
 
 // Authored returns how many of the push's commits have an author email
 // belonging to the pusher. Only the push's newest maxInspectedCommits
-// commits are checked. A pusher or commits GitLab no longer has count zero.
+// commits are checked. A pusher or commits GitLab no longer has count
+// zero, as do commits the read token may not list. Emails the write token
+// may not read are left out.
 func (c *Counter) Authored(ctx context.Context, push *Push) (int64, error) {
 	if push.Total <= 0 || missingSHA(push.After) {
 		return 0, nil
@@ -85,12 +89,12 @@ func (c *Counter) Authored(ctx context.Context, push *Push) (int64, error) {
 
 	owned, err := c.pusherEmails(ctx, push.PusherID)
 	if err != nil || len(owned) == 0 {
-		return 0, ignoreNotFound(err)
+		return 0, err
 	}
 
 	authors, err := c.authorEmails(ctx, push)
 	if err != nil {
-		return 0, ignoreNotFound(err)
+		return 0, ignoreUnreadable(err)
 	}
 
 	var matched int64
@@ -130,7 +134,8 @@ func (c *Counter) authorEmails(ctx context.Context, push *Push) ([]string, error
 }
 
 // pusherEmails returns the pusher's lowercased email set, cached for
-// emailTTL.
+// emailTTL. When the emails are unreadable, the set holds those that were
+// read.
 func (c *Counter) pusherEmails(ctx context.Context, userID int64) (map[string]bool, error) {
 	now := c.now()
 
@@ -144,7 +149,12 @@ func (c *Counter) pusherEmails(ctx context.Context, userID int64) (map[string]bo
 
 	emails, err := c.emails.UserEmails(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read the emails of user %d: %w", userID, err)
+		err = fmt.Errorf("failed to read the emails of user %d: %w", userID, err)
+		if !unreadable(err) {
+			return nil, err
+		}
+
+		logUnreadable(err)
 	}
 
 	set := make(map[string]bool, len(emails))
@@ -162,13 +172,29 @@ func (c *Counter) pusherEmails(ctx context.Context, userID int64) (map[string]bo
 	return set, nil
 }
 
-// ignoreNotFound returns nil for a 404, and err otherwise.
-func ignoreNotFound(err error) error {
-	if gitlabclient.IsNotFound(err) {
-		return nil
+// unreadable reports whether err is a 404, 401 or 403, which retrying
+// does not fix.
+func unreadable(err error) bool {
+	return gitlabclient.IsNotFound(err) || gitlabclient.IsPermissionError(err)
+}
+
+// ignoreUnreadable returns nil for an unreadable error, logging permission
+// errors, and err otherwise.
+func ignoreUnreadable(err error) error {
+	if !unreadable(err) {
+		return err
 	}
 
-	return err
+	logUnreadable(err)
+
+	return nil
+}
+
+// logUnreadable logs a permission error. A 404 is not logged.
+func logUnreadable(err error) {
+	if gitlabclient.IsPermissionError(err) {
+		zap.L().Warn("not permitted to read commit authorship, some commits go uncredited", zap.Error(err))
+	}
 }
 
 // normalizeEmail trims and lowercases an email address.

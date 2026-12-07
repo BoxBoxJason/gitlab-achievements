@@ -42,7 +42,9 @@ func (r *Receiver) authoredCommits(ctx context.Context, event *gitlab.PushEvent,
 
 	emails := make([]string, 0, len(event.Commits))
 	for _, commit := range event.Commits {
-		emails = append(emails, commit.Author.Email)
+		if commit != nil {
+			emails = append(emails, commit.Author.Email)
+		}
 	}
 
 	authored, err := r.authors.Authored(ctx, &eventsapi.Push{
