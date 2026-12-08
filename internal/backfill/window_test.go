@@ -20,7 +20,7 @@ func TestRun_SkipsAPipelineDeletedBetweenListingAndFetching(t *testing.T) {
 	read.pipelines[1] = []*gitlab.PipelineInfo{{ID: 404}}
 	read.details = map[int64]*gitlab.Pipeline{}
 
-	report, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	report, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected a vanished pipeline not to fail the run, got: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestRun_PropagatesProcessorFailures(t *testing.T) {
 
 	conn := testConn(t)
 
-	_, err := Run(t.Context(), oneProjectInstance(), conn, &recorder{err: errors.New("database is gone")}, Options{})
+	_, err := Run(t.Context(), oneProjectInstance(), conn, &recorder{err: errors.New("database is gone")}, &Options{})
 	if err == nil {
 		t.Fatal("expected an engine failure to stop the walk, got nil")
 	}
@@ -49,7 +49,7 @@ func TestRun_StopsWhenTheProjectListingFails(t *testing.T) {
 	read := oneProjectInstance()
 	read.projectsErr = statusErr(http.StatusInternalServerError)
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err == nil {
 		t.Fatal("expected an unusable project listing to fail the run, got nil")
 	}
@@ -61,7 +61,7 @@ func TestRun_RequestsKeysetPaginatedProjectsInIDOrder(t *testing.T) {
 	conn := testConn(t)
 	read := oneProjectInstance()
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestRun_SkipsProjectsInPersonalNamespaces(t *testing.T) {
 	read.projects = []*gitlab.Project{userProject(1)}
 	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, processor, Options{})
+	report, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestRun_SkipsProjectsWithNoNamespaceReported(t *testing.T) {
 	read.projects = []*gitlab.Project{{ID: 1}}
 	processor := &recorder{}
 
-	_, err := Run(t.Context(), read, conn, processor, Options{})
+	_, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestRun_StopsAtTheCeilingWhereLiveIngestionTakesOver(t *testing.T) {
 
 	processor := &recorder{}
 
-	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling, Commits: authoredAll{}})
+	_, err := Run(t.Context(), read, conn, processor, &Options{Until: ceiling, Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestRun_CountsActivityBelowTheCeiling(t *testing.T) {
 
 	ceiling := time.Date(2024, time.May, 4, 0, 0, 0, 0, time.UTC)
 
-	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling, Commits: authoredAll{}})
+	_, err := Run(t.Context(), read, conn, processor, &Options{Until: ceiling, Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -175,7 +175,7 @@ func TestRun_CountsActivityWhoseDateGitLabDidNotReport(t *testing.T) {
 
 	ceiling := time.Date(2024, time.May, 3, 9, 0, 0, 0, time.UTC)
 
-	_, err := Run(t.Context(), read, conn, processor, Options{Until: ceiling, Commits: authoredAll{}})
+	_, err := Run(t.Context(), read, conn, processor, &Options{Until: ceiling, Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}

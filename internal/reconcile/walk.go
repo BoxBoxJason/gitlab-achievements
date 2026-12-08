@@ -6,14 +6,13 @@ import (
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
-	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
 // walkProjectEvents re-reads a project's events over the window. The
-// day-granular after filter is set a day early, and events before the
-// window are skipped.
+// day-granular after filter is set a day early, and dated events before
+// the window are skipped.
 func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 	after := gitlab.ISOTime(r.since.AddDate(0, 0, -1))
 
@@ -31,13 +30,14 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 			return fmt.Errorf("failed to list events for project %d: %w", projectID, err)
 		}
 
-		if eventsapi.ParseEventTime(event.CreatedAt).Before(r.since) {
+		occurredAt := eventsapi.ParseEventTime(event.CreatedAt)
+		if !occurredAt.IsZero() && occurredAt.Before(r.since) {
 			continue
 		}
 
-		commits, commitsErr := r.authoredCommits(ctx, event)
+		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, r.commits, r.actors, event)
 		if commitsErr != nil {
-			return fmt.Errorf("project %d: %w", projectID, commitsErr)
+			return fmt.Errorf("project %d: failed to credit the commits of event %d: %w", projectID, event.ID, commitsErr)
 		}
 
 		activities := append(eventsapi.NormalizeProjectEvent(event), eventsapi.NormalizeWikiPageEvent(event, r.projectPath)...)
@@ -51,32 +51,6 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 	}
 
 	return nil
-}
-
-// authoredCommits credits a push's author with the commits they authored,
-// unless the actor filter excludes them.
-func (r *runner) authoredCommits(ctx context.Context, event *gitlab.ProjectEvent) ([]activity.Event, error) {
-	if r.commits == nil || !eventsapi.CreditsCommits(event) {
-		return nil, nil
-	}
-
-	if r.actors != nil {
-		excluded, err := r.actors.Excludes(ctx, event.AuthorID, eventsapi.EventAuthorUsername(event))
-		if err != nil {
-			return nil, fmt.Errorf("failed to check whether pusher %d is excluded: %w", event.AuthorID, err)
-		}
-
-		if excluded {
-			return nil, nil
-		}
-	}
-
-	commits, err := eventsapi.AuthoredCommits(ctx, r.commits, event)
-	if err != nil {
-		return nil, fmt.Errorf("failed to credit the commits of event %d: %w", event.ID, err)
-	}
-
-	return commits, nil
 }
 
 // walkProjectPipelines re-reads a project's pipelines updated in the

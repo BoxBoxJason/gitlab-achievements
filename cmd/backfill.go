@@ -157,11 +157,12 @@ func executeBackfill(
 		zap.String("since", backfillSinceField(since)),
 	)
 
-	report, err := backfill.Run(ctx, readClient, conn, achievements, backfill.Options{
+	report, err := backfill.Run(ctx, readClient, conn, achievements, &backfill.Options{
 		Since:   since,
 		Until:   until,
 		Force:   force,
 		Commits: eventsapi.NewCounter(writeClient, readClient),
+		Actors:  achievements,
 	})
 	if err != nil {
 		return fmt.Errorf("historical backfill failed: %w", err)

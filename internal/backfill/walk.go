@@ -37,7 +37,7 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 			continue
 		}
 
-		commits, commitsErr := eventsapi.AuthoredCommits(ctx, r.opts.Commits, event)
+		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, r.opts.Commits, r.opts.Actors, event)
 		if commitsErr != nil {
 			return fmt.Errorf("project %d: %w", projectID, commitsErr)
 		}

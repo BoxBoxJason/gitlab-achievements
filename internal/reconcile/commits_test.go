@@ -84,6 +84,26 @@ func TestRun_SkipsEventsBeforeTheWindow(t *testing.T) {
 	}
 }
 
+func TestRun_KeepsEventsWhoseDateGitLabDidNotReport(t *testing.T) {
+	t.Parallel()
+
+	read := oneProjectInstance()
+	read.events[1][0].CreatedAt = ""
+
+	report, err := Run(t.Context(), read, testConn(t), &recorder{}, Options{
+		Lookback: testLookback,
+		Now:      func() time.Time { return startedAt },
+		Commits:  &countingAuthorship{},
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if report.Events != 1 {
+		t.Errorf("expected the undated event to be processed, got %d events", report.Events)
+	}
+}
+
 // countingAuthorship credits every commit and counts lookups.
 type countingAuthorship struct {
 	calls int

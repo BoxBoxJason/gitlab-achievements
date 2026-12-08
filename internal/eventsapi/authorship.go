@@ -3,6 +3,7 @@ package eventsapi
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -172,14 +173,16 @@ func (c *Counter) pusherEmails(ctx context.Context, userID int64) (map[string]bo
 	return set, nil
 }
 
-// unreadable reports whether err is a 404, 401 or 403, which retrying
+// unreadable reports whether err is a 400, 403 or 404, which retrying
 // does not fix.
 func unreadable(err error) bool {
-	return gitlabclient.IsNotFound(err) || gitlabclient.IsPermissionError(err)
+	return gitlabclient.IsNotFound(err) ||
+		gitlab.HasStatusCode(err, http.StatusBadRequest) ||
+		gitlab.HasStatusCode(err, http.StatusForbidden)
 }
 
-// ignoreUnreadable returns nil for an unreadable error, logging permission
-// errors, and err otherwise.
+// ignoreUnreadable returns nil for an unreadable error, logging those other
+// than a 404, and err otherwise.
 func ignoreUnreadable(err error) error {
 	if !unreadable(err) {
 		return err
@@ -190,10 +193,10 @@ func ignoreUnreadable(err error) error {
 	return nil
 }
 
-// logUnreadable logs a permission error. A 404 is not logged.
+// logUnreadable logs an unreadable error other than a 404.
 func logUnreadable(err error) {
-	if gitlabclient.IsPermissionError(err) {
-		zap.L().Warn("not permitted to read commit authorship, some commits go uncredited", zap.Error(err))
+	if !gitlabclient.IsNotFound(err) {
+		zap.L().Warn("could not read commit authorship, some commits go uncredited", zap.Error(err))
 	}
 }
 

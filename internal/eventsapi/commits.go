@@ -43,6 +43,33 @@ func AuthoredCommits(ctx context.Context, counter CommitAuthorship, event *gitla
 	return []activity.Event{activityFrom(&base, activity.KindCommit, authored)}, nil
 }
 
+// ActorFilter decides whether a user's activity is left out, satisfied by
+// *engine.Engine.
+type ActorFilter interface {
+	Excludes(ctx context.Context, gitlabUserID int64, username string) (bool, error)
+}
+
+// IncludedAuthoredCommits is AuthoredCommits for pushers actors does not
+// exclude. A nil actors excludes no one.
+func IncludedAuthoredCommits(ctx context.Context, counter CommitAuthorship, actors ActorFilter, event *gitlab.ProjectEvent) ([]activity.Event, error) {
+	if counter == nil || !CreditsCommits(event) {
+		return nil, nil
+	}
+
+	if actors != nil {
+		excluded, err := actors.Excludes(ctx, event.AuthorID, EventAuthorUsername(event))
+		if err != nil {
+			return nil, fmt.Errorf("failed to check whether pusher %d is excluded: %w", event.AuthorID, err)
+		}
+
+		if excluded {
+			return nil, nil
+		}
+	}
+
+	return AuthoredCommits(ctx, counter, event)
+}
+
 // CreditsCommits reports whether the event is a branch push with commits,
 // the only events AuthoredCommits credits.
 func CreditsCommits(event *gitlab.ProjectEvent) bool {
