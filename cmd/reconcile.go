@@ -17,6 +17,7 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/config"
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
 	"github.com/boxboxjason/gitlab-achievements/internal/engine"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 	"github.com/boxboxjason/gitlab-achievements/internal/logging"
 	"github.com/boxboxjason/gitlab-achievements/internal/reconcile"
@@ -147,6 +148,8 @@ func executeReconcile(ctx context.Context, cfg *config.Config, conn *gorm.DB, wr
 
 	report, err := reconcile.Run(ctx, readClient, conn, achievements, reconcile.Options{
 		Lookback: cfg.ReconcileLookback,
+		Commits:  eventsapi.NewCounter(writeClient, readClient),
+		Actors:   achievements,
 	})
 	if err != nil {
 		return fmt.Errorf("activity reconciliation failed: %w", err)

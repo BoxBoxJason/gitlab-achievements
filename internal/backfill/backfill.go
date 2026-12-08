@@ -21,6 +21,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
@@ -46,6 +47,12 @@ type historyReader interface {
 
 // Options tunes a backfill run.
 type Options struct {
+	// Commits credits pushers with the commits they authored. Nil credits
+	// no commits.
+	Commits eventsapi.CommitAuthorship
+	// Actors skips commit lookups for pushers it excludes. Nil looks up
+	// every pusher.
+	Actors eventsapi.ActorFilter
 	// Since bounds how far back the walk reaches. The zero value walks the
 	// full history.
 	Since time.Time
@@ -86,7 +93,7 @@ type Report struct {
 // Run walks the instance's history and feeds it to processor. It is a no-op
 // when a previous run completed, unless Options.Force is set. An
 // interrupted run returns its error with the cursor persisted.
-func Run(ctx context.Context, read historyReader, conn *gorm.DB, processor activity.Processor, opts Options) (*Report, error) {
+func Run(ctx context.Context, read historyReader, conn *gorm.DB, processor activity.Processor, opts *Options) (*Report, error) {
 	completedAt, alreadyDone, err := CompletedAt(conn)
 	if err != nil {
 		return nil, err
@@ -109,7 +116,7 @@ func Run(ctx context.Context, read historyReader, conn *gorm.DB, processor activ
 		read:      read,
 		conn:      conn,
 		processor: processor,
-		opts:      opts,
+		opts:      *opts,
 		progress:  saved,
 	}
 	run.report.Resumed = saved.LastProjectID > 0 || saved.CurrentProjectID > 0

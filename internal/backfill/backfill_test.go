@@ -13,7 +13,7 @@ func TestRun_WalksEventsAndPipelinesThroughTheProcessor(t *testing.T) {
 	read := oneProjectInstance()
 	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, processor, Options{})
+	report, err := Run(t.Context(), read, conn, processor, &Options{Commits: authoredAll{}})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -45,7 +45,7 @@ func TestRun_RecordsTheCompletionWatermark(t *testing.T) {
 
 	conn := testConn(t)
 
-	_, err := Run(t.Context(), oneProjectInstance(), conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), oneProjectInstance(), conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -75,14 +75,14 @@ func TestRun_DoesNothingOnceHistoryHasBeenWalked(t *testing.T) {
 	conn := testConn(t)
 	read := oneProjectInstance()
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
 	second := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, second, Options{})
+	report, err := Run(t.Context(), read, conn, second, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -102,14 +102,14 @@ func TestRun_ForceReWalksAFinishedInstance(t *testing.T) {
 	conn := testConn(t)
 	read := oneProjectInstance()
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
 	second := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, second, Options{Force: true})
+	report, err := Run(t.Context(), read, conn, second, &Options{Force: true})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}

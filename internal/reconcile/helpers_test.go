@@ -12,6 +12,7 @@ import (
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	appdb "github.com/boxboxjason/gitlab-achievements/internal/db"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 )
 
 // startedAt is the fixed "now" every pass in these tests runs at, so the
@@ -243,6 +244,7 @@ func runPass(t *testing.T, read activityReader, conn *gorm.DB, processor activit
 	return Run(t.Context(), read, conn, processor, Options{
 		Lookback: testLookback,
 		Now:      func() time.Time { return startedAt },
+		Commits:  authoredAll{},
 	})
 }
 
@@ -253,4 +255,11 @@ func asInt64(id any) int64 {
 	}
 
 	return 0
+}
+
+// authoredAll credits every commit of a push to its pusher.
+type authoredAll struct{}
+
+func (authoredAll) Authored(_ context.Context, push *eventsapi.Push) (int64, error) {
+	return push.Total, nil
 }

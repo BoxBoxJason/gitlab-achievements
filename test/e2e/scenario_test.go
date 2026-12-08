@@ -124,7 +124,6 @@ func (f *fixture) run(t *testing.T) []expectation {
 	expect(alice, "branches_created", 1, true, false, "create branch feat-a")
 
 	f.commit(t, alice, "feat-a", "a.txt", "alice was here")
-	expect(alice, "commits", 1, false, false, "commit on feat-a")
 
 	// Merge requests and review.
 	mr, _, err := gl.MergeRequests.CreateMergeRequest(pid, &gitlab.CreateMergeRequestOptions{
@@ -185,7 +184,7 @@ func (f *fixture) run(t *testing.T) []expectation {
 	expect(bob, "branches_created", 1, true, false, "create branch feat-b")
 
 	f.commit(t, bob, "feat-b", "b.txt", "bob was here")
-	expect(bob, "commits", 1, false, false, "commit on feat-b")
+	expect(bob, "commits", 2, true, false, "commit on feat-b + MR !1's merge commit, not alice's commit it brought in")
 	expect(bob, "pushes", 3, false, false, "merge of MR !1, branch feat-b + commit")
 
 	mr2, _, err := gl.MergeRequests.CreateMergeRequest(pid, &gitlab.CreateMergeRequestOptions{
@@ -260,6 +259,8 @@ func (f *fixture) run(t *testing.T) []expectation {
 	expect(alice, "pipelines_failed", 1, true, false, "the second fails")
 	expect(alice, "pipelines_fixed", 1, true, false, "the third passes after the second failed")
 	expect(alice, "jobs_run", 3, true, true, "one job per pipeline")
+
+	expect(alice, "commits", 4, true, false, "commit on feat-a + 3 CI commits")
 
 	// Branch, commit, tag, and the three CI commits.
 	expect(alice, "pushes", 6, false, false, "branch, commit, tag, 3 CI commits")

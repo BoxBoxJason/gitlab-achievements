@@ -34,20 +34,20 @@ func TestNormalizeProjectEvent(t *testing.T) {
 		want  []kindWeight
 	}{
 		{
-			name: "push to an existing branch counts its commits",
+			name: "push to an existing branch counts the push, not its commits",
 			event: &gitlab.ProjectEvent{
 				ID: 1, AuthorID: 10, ActionName: "pushed to",
 				PushData: gitlab.ProjectEventPushData{Action: "pushed", RefType: "branch", CommitCount: 4},
 			},
-			want: []kindWeight{{activity.KindPush, 1}, {activity.KindCommit, 4}},
+			want: []kindWeight{{activity.KindPush, 1}},
 		},
 		{
-			name: "push creating a branch counts both the branch and its commits",
+			name: "push creating a branch counts the branch",
 			event: &gitlab.ProjectEvent{
 				ID: 2, AuthorID: 10, ActionName: "pushed new",
 				PushData: gitlab.ProjectEventPushData{Action: "created", RefType: "branch", CommitCount: 2},
 			},
-			want: []kindWeight{{activity.KindPush, 1}, {activity.KindBranchCreated, 1}, {activity.KindCommit, 2}},
+			want: []kindWeight{{activity.KindPush, 1}, {activity.KindBranchCreated, 1}},
 		},
 		{
 			name: "push creating a tag",
@@ -71,7 +71,7 @@ func TestNormalizeProjectEvent(t *testing.T) {
 				ID: 17, AuthorID: 10, ActionName: "pushed new", TargetType: "Project",
 				PushData: gitlab.ProjectEventPushData{Action: "created", RefType: "branch", CommitCount: 1},
 			},
-			want: []kindWeight{{activity.KindPush, 1}, {activity.KindBranchCreated, 1}, {activity.KindCommit, 1}},
+			want: []kindWeight{{activity.KindPush, 1}, {activity.KindBranchCreated, 1}},
 		},
 		{
 			name:  "an event with neither a target type nor a ref is not a push",
@@ -173,8 +173,8 @@ func TestNormalizeProjectEvent_DedupKeysAreStableAndPerKind(t *testing.T) {
 	first := NormalizeProjectEvent(event)
 	second := NormalizeProjectEvent(event)
 
-	if len(first) != 3 {
-		t.Fatalf("expected 3 activities, got %d", len(first))
+	if len(first) != 2 {
+		t.Fatalf("expected 2 activities, got %d", len(first))
 	}
 
 	keys := map[string]bool{}

@@ -93,6 +93,12 @@ Projects contributed to works the same way, off the set of projects each user ha
 
 A merge request landing is the one activity that does not feed the day criteria.
 
+## Counting commits
+
+A push is credited to whoever pushed it, but its commits are credited only when they are the pusher's own: a commit counts when its author email is one of the pusher's GitLab emails (primary, commit, public, private commit or a confirmed secondary address). Merging upstream into your branch, pushing a teammate's rebased work or a pull mirror syncing someone else's repository earns the push, not the commits in it.
+
+GitLab has no user ID on a commit, only an author email, so the app reads each pusher's emails with the write token and keeps them for an hour. A push hook lists up to 20 commits with their authors; a bigger push, and every push the backfill and reconciliation re-read, costs one request for the push's newest 100 commits. Past 100, only those are checked. If that request fails on the live path, the commits are left for the next reconciliation pass. Secondary and private emails need an instance-admin write token: without one, commits are matched against the emails the token can read, and the app logs a warning. Commits the read token may not list are not credited.
+
 ## Fixing the build
 
 A pipeline fixes the build when it passes on a branch whose previous pipeline to finish had failed. Canceled and skipped pipelines in between are passed over, since they say nothing either way. Retrying a failed pipeline into success does not count: a retry keeps the pipeline's ID, so the pipeline before it on the branch is the one it is judged against, and getting a flaky job through on its second try is not fixing anything.

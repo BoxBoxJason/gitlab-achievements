@@ -138,15 +138,28 @@ func normalizeComment(event any, receivedAt time.Time) []activity.Event {
 	return nil
 }
 
-// normalizePush derives the activities a branch push represents: the push,
-// the commits it delivered and the branch it created, if any. A branch
-// deletion counts as a push. Pushes without a user are dropped.
+// normalizePush derives the activities a branch push represents: the push
+// and the branch it created, if any. A branch deletion counts as a push.
+// Pushes without a user are dropped. Commits are counted by authoredCommits.
 func normalizePush(event *gitlab.PushEvent, receivedAt time.Time) []activity.Event {
 	if event == nil || event.UserID == 0 {
 		return nil
 	}
 
-	base := activity.Event{
+	base := pushBase(event, receivedAt)
+	activities := []activity.Event{activityFrom(&base, activity.KindPush, 1)}
+
+	if event.Before == nullSHA && event.After != nullSHA && strings.HasPrefix(event.Ref, branchRefPrefix) {
+		activities = append(activities, activityFrom(&base, activity.KindBranchCreated, 1))
+	}
+
+	return activities
+}
+
+// pushBase returns the fields every activity derived from a branch push
+// shares.
+func pushBase(event *gitlab.PushEvent, receivedAt time.Time) activity.Event {
+	return activity.Event{
 		OccurredAt: receivedAt,
 		// The ref is part of the key, as creating two branches at the same
 		// commit produces otherwise identical pushes.
@@ -156,20 +169,6 @@ func normalizePush(event *gitlab.PushEvent, receivedAt time.Time) []activity.Eve
 		ActorID:        event.UserID,
 		ProjectID:      event.ProjectID,
 	}
-
-	activities := []activity.Event{activityFrom(&base, activity.KindPush, 1)}
-
-	if event.Before == nullSHA && event.After != nullSHA && strings.HasPrefix(event.Ref, branchRefPrefix) {
-		activities = append(activities, activityFrom(&base, activity.KindBranchCreated, 1))
-	}
-
-	// The commit count is the activity's weight; the commits array is
-	// truncated on large pushes.
-	if event.TotalCommitsCount > 0 {
-		activities = append(activities, activityFrom(&base, activity.KindCommit, event.TotalCommitsCount))
-	}
-
-	return activities
 }
 
 // normalizeTagPush derives the activities a tag push represents: the push

@@ -75,13 +75,7 @@ func NormalizeProjectEvent(event *gitlab.ProjectEvent) []activity.Event {
 		return nil
 	}
 
-	base := activity.Event{
-		OccurredAt:     ParseEventTime(event.CreatedAt),
-		ActorUsername:  eventAuthorUsername(event),
-		ActorAvatarURL: event.Author.AvatarURL,
-		ActorID:        event.AuthorID,
-		ProjectID:      event.ProjectID,
-	}
+	base := eventBase(event)
 
 	// A push is recognized by its push_data ref type.
 	if event.PushData.RefType != "" {
@@ -91,9 +85,20 @@ func NormalizeProjectEvent(event *gitlab.ProjectEvent) []activity.Event {
 	return targetActivities(event, &base)
 }
 
+// eventBase returns the fields every activity derived from event shares.
+func eventBase(event *gitlab.ProjectEvent) activity.Event {
+	return activity.Event{
+		OccurredAt:     ParseEventTime(event.CreatedAt),
+		ActorUsername:  EventAuthorUsername(event),
+		ActorAvatarURL: event.Author.AvatarURL,
+		ActorID:        event.AuthorID,
+		ProjectID:      event.ProjectID,
+	}
+}
+
 // pushActivities derives the activities a push represents: the push
-// itself, the commits it delivered, and the branch or tag it created, if
-// any.
+// itself and the branch or tag it created, if any. Commits are counted by
+// AuthoredCommits.
 func pushActivities(event *gitlab.ProjectEvent, base *activity.Event) []activity.Event {
 	base.DedupKey = pushDedupKey(event)
 
@@ -111,11 +116,6 @@ func pushActivities(event *gitlab.ProjectEvent, base *activity.Event) []activity
 
 	if created && event.PushData.RefType == refTypeBranch {
 		activities = append(activities, activityFrom(base, activity.KindBranchCreated, 1))
-	}
-
-	// The commit count is carried as the activity's weight.
-	if event.PushData.CommitCount > 0 {
-		activities = append(activities, activityFrom(base, activity.KindCommit, event.PushData.CommitCount))
 	}
 
 	return activities
@@ -281,9 +281,9 @@ func activityFrom(base *activity.Event, kind activity.Kind, count int64) activit
 	return event
 }
 
-// eventAuthorUsername returns the author's username from whichever field
+// EventAuthorUsername returns the author's username from whichever field
 // the event fills.
-func eventAuthorUsername(event *gitlab.ProjectEvent) string {
+func EventAuthorUsername(event *gitlab.ProjectEvent) string {
 	if event.AuthorUsername != "" {
 		return event.AuthorUsername
 	}

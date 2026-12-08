@@ -22,6 +22,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
@@ -46,6 +47,12 @@ type activityReader interface {
 
 // Options tunes a reconciliation pass.
 type Options struct {
+	// Commits credits pushers with the commits they authored. Nil credits
+	// no commits.
+	Commits eventsapi.CommitAuthorship
+	// Actors skips commit lookups for pushers it excludes. Nil looks up
+	// every pusher.
+	Actors eventsapi.ActorFilter
 	// Now overrides the clock, for tests. The zero value uses time.Now.
 	Now func() time.Time
 	// Lookback is the minimum window a pass covers, counted back from the
@@ -91,6 +98,8 @@ func Run(ctx context.Context, read activityReader, conn *gorm.DB, processor acti
 	run := &runner{
 		read:      read,
 		processor: processor,
+		commits:   opts.Commits,
+		actors:    opts.Actors,
 		since:     since,
 		report:    Report{Since: since, Until: startedAt, Gap: gap},
 	}
@@ -112,6 +121,8 @@ func Run(ctx context.Context, read activityReader, conn *gorm.DB, processor acti
 type runner struct {
 	read      activityReader
 	processor activity.Processor
+	commits   eventsapi.CommitAuthorship
+	actors    eventsapi.ActorFilter
 	// projectPath is the path of the project being walked, which wiki page
 	// keys use.
 	projectPath string

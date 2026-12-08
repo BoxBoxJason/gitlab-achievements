@@ -8,12 +8,16 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 )
 
 // lookUp derives the activities a delivery implies but does not describe,
-// by asking the API: resolved threads, release authors and build fixes.
+// by asking the API: authored commits, resolved threads, release authors
+// and build fixes.
 func (r *Receiver) lookUp(ctx context.Context, parsed any, receivedAt time.Time) []activity.Event {
 	switch payload := parsed.(type) {
+	case *gitlab.PushEvent:
+		return r.authoredCommits(ctx, payload, receivedAt)
 	case *gitlab.MergeEvent:
 		return r.resolvedDiscussions(ctx, payload, receivedAt)
 	case *gitlab.ReleaseEvent:
@@ -23,6 +27,52 @@ func (r *Receiver) lookUp(ctx context.Context, parsed any, receivedAt time.Time)
 	default:
 		return nil
 	}
+}
+
+// authoredCommits credits a branch push's pusher with the commits they
+// authored. Lookup failures are logged and leave the commits to the
+// reconciliation sync.
+func (r *Receiver) authoredCommits(ctx context.Context, event *gitlab.PushEvent, receivedAt time.Time) []activity.Event {
+	if r.authors == nil || event == nil || event.UserID == 0 || event.TotalCommitsCount <= 0 {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, apiFetchTimeout)
+	defer cancel()
+
+	emails := make([]string, 0, len(event.Commits))
+	for _, commit := range event.Commits {
+		if commit != nil {
+			emails = append(emails, commit.Author.Email)
+		}
+	}
+
+	authored, err := r.authors.Authored(ctx, &eventsapi.Push{
+		ProjectID:    event.ProjectID,
+		PusherID:     event.UserID,
+		Before:       event.Before,
+		After:        event.After,
+		Total:        event.TotalCommitsCount,
+		AuthorEmails: emails,
+	})
+	if err != nil {
+		zap.L().Warn("failed to count the commits a pusher authored",
+			zap.Int64("project_id", event.ProjectID),
+			zap.String("ref", event.Ref),
+			zap.Int64("user_id", event.UserID),
+			zap.Error(err),
+		)
+
+		return nil
+	}
+
+	if authored == 0 {
+		return nil
+	}
+
+	base := pushBase(event, receivedAt)
+
+	return []activity.Event{activityFrom(&base, activity.KindCommit, authored)}
 }
 
 // fixedPipeline reports a successful pipeline as having fixed the build

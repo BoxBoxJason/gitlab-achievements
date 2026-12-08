@@ -11,7 +11,8 @@ import (
 )
 
 // walkProjectEvents re-reads a project's events over the window. The
-// day-granular after filter is set a day early.
+// day-granular after filter is set a day early, and dated events before
+// the window are skipped.
 func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 	after := gitlab.ISOTime(r.since.AddDate(0, 0, -1))
 
@@ -29,9 +30,19 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 			return fmt.Errorf("failed to list events for project %d: %w", projectID, err)
 		}
 
+		occurredAt := eventsapi.ParseEventTime(event.CreatedAt)
+		if !occurredAt.IsZero() && occurredAt.Before(r.since) {
+			continue
+		}
+
+		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, r.commits, r.actors, event)
+		if commitsErr != nil {
+			return fmt.Errorf("project %d: failed to credit the commits of event %d: %w", projectID, event.ID, commitsErr)
+		}
+
 		activities := append(eventsapi.NormalizeProjectEvent(event), eventsapi.NormalizeWikiPageEvent(event, r.projectPath)...)
 
-		processErr := r.process(ctx, activities)
+		processErr := r.process(ctx, append(activities, commits...))
 		if processErr != nil {
 			return processErr
 		}

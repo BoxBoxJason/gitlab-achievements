@@ -76,7 +76,7 @@ func TestReceiver_AcceptsAValidDelivery(t *testing.T) {
 	t.Parallel()
 
 	queue := &fakeDispatcher{}
-	receiver := NewReceiver("s3cr3t", queue)
+	receiver := NewReceiver("s3cr3t", queue, WithAuthorship(&fakeAuthorship{authored: 2}))
 
 	resp := deliver(t, receiver, "s3cr3t", "Push Hook", pushPayload)
 

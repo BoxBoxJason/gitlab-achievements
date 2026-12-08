@@ -52,7 +52,7 @@ func NormalizeWikiPageEvent(event *gitlab.ProjectEvent, projectPath string) []ac
 		OccurredAt:     ParseEventTime(event.CreatedAt),
 		Kind:           activity.KindWikiPageCreated,
 		DedupKey:       fmt.Sprintf("wiki_page:%s:%s", projectPath, event.WikiPage.Slug),
-		ActorUsername:  eventAuthorUsername(event),
+		ActorUsername:  EventAuthorUsername(event),
 		ActorAvatarURL: event.Author.AvatarURL,
 		ActorID:        event.AuthorID,
 		Count:          1,

@@ -26,7 +26,7 @@ func TestRun_ResumesAfterTheLastFinishedProject(t *testing.T) {
 
 	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, processor, Options{})
+	report, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestRun_ResumesMidProjectFromTheSavedPhaseAndCursors(t *testing.T) {
 
 	processor := &recorder{}
 
-	_, err := Run(t.Context(), read, conn, processor, Options{})
+	_, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestRun_ResumedEventsWalkAsksForTheCursorDayOnwards(t *testing.T) {
 		t.Fatalf("failed to seed progress: %v", err)
 	}
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestRun_AppliesTheLookBackWindowServerSide(t *testing.T) {
 	read := oneProjectInstance()
 	since := time.Date(2024, time.January, 10, 0, 0, 0, 0, time.UTC)
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{Since: since})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{Since: since})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestRun_WalksTheFullHistoryWhenUnbounded(t *testing.T) {
 	conn := testConn(t)
 	read := oneProjectInstance()
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestRun_SkipsProjectsItCannotRead(t *testing.T) {
 
 	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, processor, Options{})
+	report, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
 		t.Fatalf("expected an unreadable project not to fail the run, got: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestRun_SkipsProjectsDeletedMidWalk(t *testing.T) {
 	read := oneProjectInstance()
 	read.eventsErr = map[int64]error{1: gitlab.ErrNotFound}
 
-	report, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	report, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err != nil {
 		t.Fatalf("expected a vanished project not to fail the run, got: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestRun_StopsAndKeepsItsPlaceOnAnInstanceWideFailure(t *testing.T) {
 	read.eventsErr = map[int64]error{2: statusErr(http.StatusInternalServerError)}
 	read.events[2] = []*gitlab.ProjectEvent{}
 
-	_, err := Run(t.Context(), read, conn, &recorder{}, Options{})
+	_, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
 	if err == nil {
 		t.Fatal("expected a server-side failure to stop the walk, got nil")
 	}

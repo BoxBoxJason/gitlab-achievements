@@ -9,6 +9,7 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 )
 
 // groupProject builds a project the walk covers: one owned by a group.
@@ -220,4 +221,11 @@ func asInt64(id any) int64 {
 	}
 
 	return 0
+}
+
+// authoredAll credits every commit of a push to its pusher.
+type authoredAll struct{}
+
+func (authoredAll) Authored(_ context.Context, push *eventsapi.Push) (int64, error) {
+	return push.Total, nil
 }

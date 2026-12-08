@@ -15,6 +15,7 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/api"
 	"github.com/boxboxjason/gitlab-achievements/internal/bootstrap"
 	"github.com/boxboxjason/gitlab-achievements/internal/config"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/exclusion"
 	"github.com/boxboxjason/gitlab-achievements/internal/frontend"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
@@ -165,7 +166,7 @@ func buildServer(
 
 	readClient := deps.readClient
 	receiver := webhook.NewReceiver(deps.cfg.WebhookSecret, queue, webhook.WithDiscussions(readClient), webhook.WithReleases(readClient),
-		webhook.WithPipelineHistory(readClient))
+		webhook.WithPipelineHistory(readClient), webhook.WithAuthorship(eventsapi.NewCounter(deps.writeClient, readClient)))
 
 	return newHTTPServer(deps.cfg, deps.sqlDB, readClient, receiver, readAPI, site), nil
 }

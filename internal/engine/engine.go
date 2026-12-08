@@ -135,6 +135,21 @@ func (e *Engine) Process(ctx context.Context, event *activity.Event) error {
 	return nil
 }
 
+// Excludes reports whether the user's activity is left out of
+// achievements.
+func (e *Engine) Excludes(ctx context.Context, gitlabUserID int64, username string) (bool, error) {
+	if e.filter == nil {
+		return false, nil
+	}
+
+	reason, err := e.filter.Check(ctx, gitlabUserID, username)
+	if err != nil {
+		return false, fmt.Errorf("failed to check whether user %d is excluded: %w", gitlabUserID, err)
+	}
+
+	return reason != exclusion.Included, nil
+}
+
 // skip records an event that was not counted.
 func (e *Engine) skip(reason string) {
 	e.skipped.Add(1)
@@ -143,16 +158,7 @@ func (e *Engine) skip(reason string) {
 
 // excluded reports whether the event's actor is left out of achievements.
 func (e *Engine) excluded(ctx context.Context, event *activity.Event) (bool, error) {
-	if e.filter == nil {
-		return false, nil
-	}
-
-	reason, err := e.filter.Check(ctx, event.ActorID, event.ActorUsername)
-	if err != nil {
-		return false, fmt.Errorf("failed to check whether user %d is excluded: %w", event.ActorID, err)
-	}
-
-	return reason != exclusion.Included, nil
+	return e.Excludes(ctx, event.ActorID, event.ActorUsername)
 }
 
 // outcome is the result of processing one event.

@@ -28,7 +28,7 @@ func TestRun_CreditsMergedMergeRequestsToTheirAuthors(t *testing.T) {
 
 	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, processor, Options{})
+	report, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestRun_ResumesIntoTheMergeRequestsPhaseWithoutRewalkingTheOthers(t *testin
 
 	processor := &recorder{}
 
-	_, err := Run(t.Context(), read, conn, processor, Options{})
+	_, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestRun_LeavesMergesOutsideTheWindowToTheirOwners(t *testing.T) {
 
 	processor := &recorder{}
 
-	_, err := Run(t.Context(), read, conn, processor, Options{Since: since, Until: until})
+	_, err := Run(t.Context(), read, conn, processor, &Options{Since: since, Until: until})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestRun_CreditsReleasesInTheWindowToTheirAuthors(t *testing.T) {
 
 	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, processor, Options{Since: since, Until: until})
+	report, err := Run(t.Context(), read, conn, processor, &Options{Since: since, Until: until})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestRun_CountsAPassAfterAFailureOnTheSameRefAsAFix(t *testing.T) {
 
 	processor := &recorder{}
 
-	if _, err := Run(t.Context(), read, conn, processor, Options{}); err != nil {
+	if _, err := Run(t.Context(), read, conn, processor, &Options{}); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
@@ -240,7 +240,7 @@ func TestRun_AResumedWalkStillKnowsHowTheRefsLastPipelineEnded(t *testing.T) {
 
 	processor := &recorder{}
 
-	if _, err := Run(t.Context(), read, conn, processor, Options{}); err != nil {
+	if _, err := Run(t.Context(), read, conn, processor, &Options{}); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
@@ -264,7 +264,7 @@ func TestRun_KeysWikiPagesOnThePathTheProjectWasListedUnder(t *testing.T) {
 
 	processor := &recorder{}
 
-	if _, err := Run(t.Context(), read, conn, processor, Options{}); err != nil {
+	if _, err := Run(t.Context(), read, conn, processor, &Options{}); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
