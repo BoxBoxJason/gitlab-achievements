@@ -3,6 +3,7 @@ package gitlabclient
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -72,5 +73,78 @@ func TestLastPipelineOutcome_ReportsNothingWithoutAFinishedPredecessor(t *testin
 	got, err := client.LastPipelineOutcome(1, "main", 12)
 	if err != nil || got != "" {
 		t.Errorf("expected no outcome, got %q (%v)", got, err)
+	}
+}
+
+func TestLastPipelineOutcomes_AnswersEveryPipelineFromOneListing(t *testing.T) {
+	t.Parallel()
+
+	var query string
+
+	// Newest first: 20 and 14 are the passing pipelines being judged.
+	client := pipelinesServer(t, `[
+		{"id": 20, "ref": "main", "status": "success"},
+		{"id": 18, "ref": "main", "status": "running"},
+		{"id": 16, "ref": "main", "status": "failed"},
+		{"id": 14, "ref": "main", "status": "success"},
+		{"id": 12, "ref": "main", "status": "canceled"},
+		{"id": 10, "ref": "main", "status": "success"}
+	]`, &query)
+
+	got, err := client.LastPipelineOutcomes(1, "main", []int64{14, 20, 14, 10})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	want := map[int64]gitlab.BuildStateValue{20: gitlab.Failed, 14: gitlab.Success}
+	if len(got) != len(want) || got[20] != want[20] || got[14] != want[14] {
+		t.Errorf("expected %v, got %v", want, got)
+	}
+
+	if !strings.Contains(query, "per_page=100") {
+		t.Errorf("expected full pages for several pipelines, got %q", query)
+	}
+}
+
+func TestLastPipelineOutcomes_GivesUpAfterTheScanBound(t *testing.T) {
+	t.Parallel()
+
+	var (
+		query string
+		body  strings.Builder
+	)
+
+	body.WriteString(`[{"id": 100, "ref": "main", "status": "success"}`)
+
+	for id := 99; id > 99-previousPipelineScan; id-- {
+		body.WriteString(`, {"id": `)
+		body.WriteString(strconv.Itoa(id))
+		body.WriteString(`, "ref": "main", "status": "skipped"}`)
+	}
+
+	body.WriteString(`, {"id": 1, "ref": "main", "status": "failed"}]`)
+
+	client := pipelinesServer(t, body.String(), &query)
+
+	got, err := client.LastPipelineOutcomes(1, "main", []int64{100})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if len(got) != 0 {
+		t.Errorf("expected no outcome past %d unfinished pipelines, got %v", previousPipelineScan, got)
+	}
+}
+
+func TestLastPipelineOutcomes_AsksNothingWithoutPipelines(t *testing.T) {
+	t.Parallel()
+
+	var query string
+
+	client := pipelinesServer(t, `[]`, &query)
+
+	got, err := client.LastPipelineOutcomes(1, "main", nil)
+	if err != nil || len(got) != 0 || query != "" {
+		t.Errorf("expected no request and no outcome, got %v (%v, query %q)", got, err, query)
 	}
 }

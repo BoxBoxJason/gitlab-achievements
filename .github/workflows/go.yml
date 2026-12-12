@@ -21,7 +21,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       - name: Run Build (Makefile)
@@ -37,7 +37,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       - name: Go Install
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: setup-go
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       # Keyed on the Go version and the Makefile (which pins the tool versions):
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: setup-go
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       # Keyed on the Go version and the Makefile (which pins the tool versions):
@@ -115,7 +115,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       - name: Generate CLI reference
@@ -137,7 +137,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       # Reports only vulnerabilities in code paths the binary actually calls,

@@ -116,10 +116,6 @@ func TestRun_SelectsPipelinesByUpdateTime(t *testing.T) {
 		t.Fatal("expected pipelines to be filtered on their update time")
 	}
 
-	if opt.CreatedAfter != nil {
-		t.Error("expected no creation filter, it would miss a pipeline that finished inside the window")
-	}
-
 	want := startedAt.Add(-testLookback)
 	if !opt.UpdatedAfter.Equal(want) {
 		t.Errorf("expected pipelines updated since %s, got %s", want, opt.UpdatedAfter)

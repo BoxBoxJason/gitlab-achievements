@@ -14,7 +14,7 @@ Each criteria is checked on four paths, every one against a database of its own:
 | --- | --- | --- |
 | `webhook` | The server, receiving the hooks it registered itself | The live path parses and credits what GitLab actually delivers |
 | `webhook+backfill` | A forced backfill over the `webhook` database | The two producers spell every dedup key the same way, so a read path re-reading a window webhooks already covered counts nothing twice |
-| `backfill` | The `backfill` subcommand, on a fresh database | The Events API and Pipelines API translation |
+| `backfill` | The `backfill` subcommand, on a fresh database | The Events API and GraphQL pipelines translation |
 | `reconcile` | The `reconcile` subcommand, after a backfill floored in 2099 that reads nothing | The reconciliation pass on its own |
 
 Most expectations are exact, so a criteria that counts one action twice fails as surely as one that does not count it at all. Pushes are floors, because GitLab adds pushes of its own (a merge is one). Commits are exact: a merge credits its merger with the merge commit only, not the commits it brings in.

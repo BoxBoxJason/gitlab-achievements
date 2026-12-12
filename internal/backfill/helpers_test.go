@@ -4,12 +4,14 @@ import (
 	"context"
 	"iter"
 	"net/http"
+	"slices"
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
+	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
 // groupProject builds a project the walk covers: one owned by a group.
@@ -35,22 +37,21 @@ func userProject(id int64) *gitlab.Project {
 // asked for, so tests can assert on the request shape (resume cursors,
 // look-back filters) as well as on the activity produced.
 type fakeReader struct {
-	projects  []*gitlab.Project
+	projectsOpt     gitlab.ListProjectsOptions
+	projectsErr     error
+	eventsOpt       map[int64]gitlab.ListProjectVisibleEventsOptions
+	releases        map[int64][]*gitlab.Release
+	eventsErr       map[int64]error
+	pipelinesErr    map[int64]error
+	merged          map[int64][]*gitlab.BasicMergeRequest
+	pipelinesFilter map[int64]gitlabclient.PipelineFilter
+	pipelinesPath   map[int64]string
+	mergedOpt       map[int64]gitlab.ListProjectMergeRequestsOptions
+	// pipelines are listed newest first, as GraphQL does; fixtures hold
+	// them oldest first.
+	pipelines map[int64][]*gitlab.Pipeline
 	events    map[int64][]*gitlab.ProjectEvent
-	pipelines map[int64][]*gitlab.PipelineInfo
-	details   map[int64]*gitlab.Pipeline
-	merged    map[int64][]*gitlab.BasicMergeRequest
-	releases  map[int64][]*gitlab.Release
-
-	projectsErr  error
-	eventsErr    map[int64]error
-	pipelinesErr map[int64]error
-
-	projectsOpt   gitlab.ListProjectsOptions
-	eventsOpt     map[int64]gitlab.ListProjectVisibleEventsOptions
-	pipelinesOpt  map[int64]gitlab.ListProjectPipelinesOptions
-	mergedOpt     map[int64]gitlab.ListProjectMergeRequestsOptions
-	detailFetches []int64
+	projects  []*gitlab.Project
 }
 
 func (f *fakeReader) ListProjects(opt *gitlab.ListProjectsOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Project, error] {
@@ -99,39 +100,28 @@ func (f *fakeReader) ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVi
 	}
 }
 
-func (f *fakeReader) ListProjectPipelines(pid any, opt *gitlab.ListProjectPipelinesOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.PipelineInfo, error] {
-	projectID := asInt64(pid)
-
-	if f.pipelinesOpt == nil {
-		f.pipelinesOpt = map[int64]gitlab.ListProjectPipelinesOptions{}
+func (f *fakeReader) ListProjectPipelinesWithUser(fullPath string, projectID int64, filter *gitlabclient.PipelineFilter, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error] {
+	if f.pipelinesFilter == nil {
+		f.pipelinesFilter = map[int64]gitlabclient.PipelineFilter{}
+		f.pipelinesPath = map[int64]string{}
 	}
 
-	f.pipelinesOpt[projectID] = *opt
+	f.pipelinesFilter[projectID] = *filter
+	f.pipelinesPath[projectID] = fullPath
 
-	return func(yield func(*gitlab.PipelineInfo, error) bool) {
+	return func(yield func(*gitlab.Pipeline, error) bool) {
 		if err := f.pipelinesErr[projectID]; err != nil {
 			yield(nil, err)
 
 			return
 		}
 
-		for _, info := range f.pipelines[projectID] {
-			if !yield(info, nil) {
+		for _, pipeline := range slices.Backward(f.pipelines[projectID]) {
+			if !yield(pipeline, nil) {
 				return
 			}
 		}
 	}
-}
-
-func (f *fakeReader) GetPipeline(_ any, pipeline int64, _ ...gitlab.RequestOptionFunc) (*gitlab.Pipeline, error) {
-	f.detailFetches = append(f.detailFetches, pipeline)
-
-	found, ok := f.details[pipeline]
-	if !ok {
-		return nil, gitlab.ErrNotFound
-	}
-
-	return found, nil
 }
 
 func (f *fakeReader) ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.BasicMergeRequest, error] {
@@ -207,9 +197,8 @@ func oneProjectInstance() *fakeReader {
 				PushData: gitlab.ProjectEventPushData{Action: "pushed", RefType: "branch", CommitCount: 3},
 			}},
 		},
-		pipelines: map[int64][]*gitlab.PipelineInfo{1: {{ID: 500, ProjectID: 1}}},
-		details: map[int64]*gitlab.Pipeline{
-			500: {ID: 500, ProjectID: 1, Status: "success", CreatedAt: &createdAt, User: &gitlab.BasicUser{ID: 10, Username: "alice"}},
+		pipelines: map[int64][]*gitlab.Pipeline{
+			1: {{ID: 500, ProjectID: 1, Status: "success", CreatedAt: &createdAt, User: &gitlab.BasicUser{ID: 10, Username: "alice"}}},
 		},
 	}
 }

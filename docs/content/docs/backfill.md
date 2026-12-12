@@ -14,7 +14,7 @@ Per project:
 
 - **The Events API** (`GET /projects/:id/events`) for pushes, branch and tag creation, merge requests opened, merged, approved and closed, issues opened and closed, comments, including which of them were left on a merge request's diff, and wiki pages created. The [Audit Events API](https://docs.gitlab.com/api/audit_events/) would be richer, but it is Premium/Ultimate only, so a Free/CE-compatible backfill cannot rely on it.
 - **The commits API**, one request per push, because the Events API gives a push's commit count but not who authored them. See [Counting commits]({{< relref "/docs/achievements#counting-commits" >}}).
-- **The Pipelines API**, because pipelines do not appear in the Events API at all.
+- **The GraphQL pipelines listing**, because pipelines do not appear in the Events API at all. It is read through GraphQL rather than the REST Pipelines API because only GraphQL names the user who triggered each pipeline in the listing itself, so a page of 100 pipelines costs one request instead of 101.
 - **The releases API**, the only place releases and their authors are recorded.
 - **The merge requests API** for merged merge requests. The Events API reports a merge as the merger's, without saying whose work it was, so this is where merge requests landing for their authors come from.
 

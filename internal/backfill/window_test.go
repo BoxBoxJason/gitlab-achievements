@@ -11,22 +11,28 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 )
 
-func TestRun_SkipsAPipelineDeletedBetweenListingAndFetching(t *testing.T) {
+func TestRun_SkipsAPipelineWithoutATriggeringUser(t *testing.T) {
 	t.Parallel()
 
 	conn := testConn(t)
 
 	read := oneProjectInstance()
-	read.pipelines[1] = []*gitlab.PipelineInfo{{ID: 404}}
-	read.details = map[int64]*gitlab.Pipeline{}
+	read.pipelines[1][0].User = nil
+	processor := &recorder{}
 
-	report, err := Run(t.Context(), read, conn, &recorder{}, &Options{})
+	report, err := Run(t.Context(), read, conn, processor, &Options{})
 	if err != nil {
-		t.Fatalf("expected a vanished pipeline not to fail the run, got: %v", err)
+		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if report.Pipelines != 0 || report.Projects != 1 {
-		t.Errorf("expected the project to finish with no pipeline counted, got %+v", report)
+	for _, event := range processor.events {
+		if event.Kind == activity.KindPipelineRun {
+			t.Errorf("expected a pipeline nobody triggered to credit no one, got %+v", event)
+		}
+	}
+
+	if report.Projects != 1 {
+		t.Errorf("expected the project to finish, got %+v", report)
 	}
 }
 
@@ -122,9 +128,6 @@ func TestRun_StopsAtTheCeilingWhereLiveIngestionTakesOver(t *testing.T) {
 	// The fixture's event and pipeline are both dated 2024-05-03T10:00Z, so
 	// a ceiling an hour earlier leaves the walk nothing to count.
 	ceiling := time.Date(2024, time.May, 3, 9, 0, 0, 0, time.UTC)
-	pipelineCreatedAt := time.Date(2024, time.May, 3, 10, 0, 0, 0, time.UTC)
-	read.pipelines = map[int64][]*gitlab.PipelineInfo{1: {{ID: 500, ProjectID: 1, CreatedAt: &pipelineCreatedAt}}}
-
 	processor := &recorder{}
 
 	_, err := Run(t.Context(), read, conn, processor, &Options{Until: ceiling, Commits: authoredAll{}})
@@ -135,10 +138,6 @@ func TestRun_StopsAtTheCeilingWhereLiveIngestionTakesOver(t *testing.T) {
 	if len(processor.events) != 0 {
 		t.Errorf("expected activity at or after the ceiling to be left to live ingestion, got %v", processor.kinds())
 	}
-
-	if len(read.detailFetches) != 0 {
-		t.Errorf("expected a pipeline above the ceiling not to be fetched at all, got %v", read.detailFetches)
-	}
 }
 
 func TestRun_CountsActivityBelowTheCeiling(t *testing.T) {
@@ -146,9 +145,6 @@ func TestRun_CountsActivityBelowTheCeiling(t *testing.T) {
 
 	conn := testConn(t)
 	read := oneProjectInstance()
-
-	pipelineCreatedAt := time.Date(2024, time.May, 3, 10, 0, 0, 0, time.UTC)
-	read.pipelines = map[int64][]*gitlab.PipelineInfo{1: {{ID: 500, ProjectID: 1, CreatedAt: &pipelineCreatedAt}}}
 
 	processor := &recorder{}
 
@@ -184,5 +180,35 @@ func TestRun_CountsActivityWhoseDateGitLabDidNotReport(t *testing.T) {
 	// here is the choice that keeps it from falling out of both paths.
 	if len(processor.events) == 0 {
 		t.Error("expected an undated event to be counted rather than dropped by the ceiling")
+	}
+}
+
+func TestRun_DropsPipelinesCreatedBeforeTheLookBackWindow(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	read := oneProjectInstance()
+	read.projects[0].PathWithNamespace = "team/app"
+	old := time.Date(2023, time.December, 1, 0, 0, 0, 0, time.UTC)
+	read.pipelines[1] = append([]*gitlab.Pipeline{{
+		ID: 400, ProjectID: 1, Status: "success", CreatedAt: &old,
+		User: &gitlab.BasicUser{ID: 10, Username: "alice"},
+	}}, read.pipelines[1]...)
+
+	processor := &recorder{}
+	since := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	report, err := Run(t.Context(), read, conn, processor, &Options{Since: since})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if report.Pipelines != 1 {
+		t.Errorf("expected only the pipeline created in the window, got %d", report.Pipelines)
+	}
+
+	if read.pipelinesPath[1] != "team/app" {
+		t.Errorf("expected pipelines listed by the project's path, got %q", read.pipelinesPath[1])
 	}
 }
