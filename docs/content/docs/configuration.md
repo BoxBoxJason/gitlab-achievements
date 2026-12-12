@@ -39,6 +39,7 @@ Where the two credentials come from, and what trusting the admin one implies, is
 | `--backfill` | `BACKFILL` | `auto` | `auto`, `off`, `force`, see [Historical backfill]({{< relref "/docs/backfill#running-it" >}}) |
 | `--backfill-since` | `BACKFILL_SINCE` | *(unset)* | How far back history is walked: a date (`2024-01-01`) or a duration (`720h`). Unset walks everything |
 | `--backfill-rate` | `BACKFILL_RATE` | `5` | Requests per second the historical walk may issue. Also caps the reconciliation sync |
+| `--backfill-concurrency` | `BACKFILL_CONCURRENCY` | `4` | Projects the historical walk reads at once. They share `--backfill-rate` |
 | `--reconcile` | `RECONCILE` | `auto` | `auto`, `off`, see [Reconciliation]({{< relref "/docs/reconciliation#running-it" >}}) |
 | `--reconcile-interval` | `RECONCILE_INTERVAL` | `24h` | How often recent activity is re-read to heal lost webhook deliveries |
 | `--reconcile-lookback` | `RECONCILE_LOOKBACK` | `48h` | How far back each pass reaches. Must exceed `--reconcile-interval` |
@@ -90,6 +91,8 @@ Migrations run at startup against whichever you pick. The schema is created on f
 **`--hook-rate`** is what keeps the hourly sweep from being a permanent background load on your instance. On Free/CE it touches every project there is. Lower it on a busy instance; a slower sweep only means a hook deleted out of band is repaired a little later.
 
 **`--backfill-rate`** is low for a reason. The walk is the heaviest read workload the app ever runs against an instance it does not own, and it has no deadline. Raising it shortens the cold start at the cost of API capacity your instance exists to serve.
+
+**`--backfill-concurrency`** does not raise that cap. One project at a time spends most of its time waiting for GitLab to answer, so it cannot use `--backfill-rate` when a request takes longer than its share of a second. Walking several projects at once keeps the walk at the rate you set. `1` walks projects one after the other.
 
 **`--reconcile-lookback`** has to be wider than `--reconcile-interval` so consecutive windows overlap. Windows that merely abut lose anything GitLab timestamps on the far side of the boundary, and nothing would report the loss, so the app refuses to start on a configuration where they do.
 

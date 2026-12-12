@@ -1,6 +1,7 @@
 package backfill
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -30,14 +31,15 @@ func TestProgress_RoundTrips(t *testing.T) {
 	conn := testConn(t)
 
 	saved := progress{
-		EventsCursor:     "2024-05-03",
-		Phase:            phasePipelines,
-		LastProjectID:    12,
-		CurrentProjectID: 13,
-		LastPipelineID:   900,
+		InFlight: map[int64]projectCursor{
+			13: {EventsCursor: "2024-05-03", Phase: phasePipelines, LastPipelineID: 900},
+			15: {Phase: phaseEvents},
+		},
+		Done:          []int64{14},
+		LastProjectID: 12,
 	}
 
-	if err := saveProgress(conn, saved); err != nil {
+	if err := saveProgress(conn, &saved); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
@@ -46,8 +48,32 @@ func TestProgress_RoundTrips(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if loaded != saved {
+	if !reflect.DeepEqual(loaded, saved) {
 		t.Errorf("expected %+v, got %+v", saved, loaded)
+	}
+}
+
+func TestLoadProgress_UpgradesTheSingleProjectCursor(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	legacy := `{"events_cursor":"2024-05-03","phase":"pipelines","last_project_id":12,"current_project_id":13,"last_pipeline_id":900}`
+	if err := conn.Create(&appdb.SyncState{Key: progressStateKey, Value: legacy}).Error; err != nil {
+		t.Fatalf("failed to seed progress: %v", err)
+	}
+
+	loaded, err := loadProgress(conn)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	want := progress{
+		InFlight:      map[int64]projectCursor{13: {EventsCursor: "2024-05-03", Phase: phasePipelines, LastPipelineID: 900}},
+		LastProjectID: 12,
+	}
+	if !reflect.DeepEqual(loaded, want) {
+		t.Errorf("expected %+v, got %+v", want, loaded)
 	}
 }
 
@@ -57,7 +83,7 @@ func TestProgress_OverwritesRatherThanAccumulating(t *testing.T) {
 	conn := testConn(t)
 
 	for _, projectID := range []int64{1, 2, 3} {
-		if err := saveProgress(conn, progress{LastProjectID: projectID}); err != nil {
+		if err := saveProgress(conn, &progress{LastProjectID: projectID}); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 	}
@@ -91,7 +117,7 @@ func TestLoadProgress_EmptyBeforeAnyRun(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if loaded != (progress{}) {
+	if !reflect.DeepEqual(loaded, progress{}) {
 		t.Errorf("expected a zero cursor, got %+v", loaded)
 	}
 }
@@ -146,7 +172,7 @@ func TestMarkCompleted_DropsTheInFlightCursor(t *testing.T) {
 
 	conn := testConn(t)
 
-	if err := saveProgress(conn, progress{LastProjectID: 12, CurrentProjectID: 13}); err != nil {
+	if err := saveProgress(conn, &progress{LastProjectID: 12, InFlight: map[int64]projectCursor{13: {Phase: phaseEvents}}}); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
@@ -159,57 +185,12 @@ func TestMarkCompleted_DropsTheInFlightCursor(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if loaded != (progress{}) {
+	if !reflect.DeepEqual(loaded, progress{}) {
 		t.Errorf("expected the cursor to be cleared once history was fully walked, got %+v", loaded)
 	}
 }
 
-func TestProgress_StartProjectKeepsCursorsOfTheInterruptedProject(t *testing.T) {
-	t.Parallel()
-
-	interrupted := progress{
-		EventsCursor:     "2024-05-03",
-		Phase:            phasePipelines,
-		LastProjectID:    12,
-		CurrentProjectID: 13,
-		LastPipelineID:   900,
-	}
-
-	resumed := interrupted
-	resumed.startProject(13)
-
-	if resumed != interrupted {
-		t.Errorf("expected the interrupted project's cursors to be kept, got %+v", resumed)
-	}
-
-	next := interrupted
-	next.startProject(14)
-
-	want := progress{Phase: phaseEvents, LastProjectID: 12, CurrentProjectID: 14}
-	if next != want {
-		t.Errorf("expected a fresh project to reset the per-project cursors, got %+v", next)
-	}
-}
-
-func TestProgress_FinishProjectClearsPerProjectCursors(t *testing.T) {
-	t.Parallel()
-
-	done := progress{
-		EventsCursor:     "2024-05-03",
-		Phase:            phasePipelines,
-		LastProjectID:    12,
-		CurrentProjectID: 13,
-		LastPipelineID:   900,
-	}
-
-	done.finishProject(13)
-
-	if done != (progress{LastProjectID: 13}) {
-		t.Errorf("expected only the completed project ID to survive, got %+v", done)
-	}
-}
-
-func TestProgress_EventsFloor(t *testing.T) {
+func TestProjectCursor_EventsFloor(t *testing.T) {
 	t.Parallel()
 
 	since := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)
@@ -218,39 +199,39 @@ func TestProgress_EventsFloor(t *testing.T) {
 		since time.Time
 		want  time.Time
 		name  string
-		state progress
+		state projectCursor
 	}{
 		{
 			name:  "no window and no cursor walks everything",
-			state: progress{},
+			state: projectCursor{},
 			want:  time.Time{},
 		},
 		{
 			name:  "window alone",
-			state: progress{},
+			state: projectCursor{},
 			since: since,
 			want:  since,
 		},
 		{
 			name:  "cursor alone",
-			state: progress{EventsCursor: "2024-05-03"},
+			state: projectCursor{EventsCursor: "2024-05-03"},
 			want:  time.Date(2024, time.May, 3, 0, 0, 0, 0, time.UTC),
 		},
 		{
 			name:  "a cursor past the window wins, so resuming never re-walks",
-			state: progress{EventsCursor: "2024-05-03"},
+			state: projectCursor{EventsCursor: "2024-05-03"},
 			since: since,
 			want:  time.Date(2024, time.May, 3, 0, 0, 0, 0, time.UTC),
 		},
 		{
 			name:  "a window past the cursor wins, so a narrowed window is honored",
-			state: progress{EventsCursor: "2023-01-01"},
+			state: projectCursor{EventsCursor: "2023-01-01"},
 			since: since,
 			want:  since,
 		},
 		{
 			name:  "an unreadable cursor falls back to the window",
-			state: progress{EventsCursor: "garbage"},
+			state: projectCursor{EventsCursor: "garbage"},
 			since: since,
 			want:  since,
 		},

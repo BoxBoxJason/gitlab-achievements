@@ -12,9 +12,9 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
-// walkProjectEvents replays a project's events oldest first, resuming from
+// walkEvents replays a project's events oldest first, resuming from
 // the saved date cursor.
-func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
+func (w *projectWalk) walkEvents(ctx context.Context) error {
 	opt := &gitlab.ListProjectVisibleEventsOptions{
 		ListOptions: gitlab.ListOptions{
 			Pagination: keysetPagination,
@@ -23,42 +23,39 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 		},
 	}
 
-	floor := r.progress.eventsFloor(r.opts.Since)
+	floor := w.cursor.eventsFloor(w.owner.opts.Since)
 	if !floor.IsZero() {
 		// The after filter is exclusive and day-granular.
 		after := gitlab.ISOTime(floor.AddDate(0, 0, -1))
 		opt.After = &after
 	}
 
-	counter := eventsapi.ForProject(r.opts.Commits, projectID, r.opts.Since)
-
-	for event, err := range r.read.ListProjectVisibleEvents(projectID, opt, gitlab.WithContext(ctx)) {
+	for event, err := range w.owner.read.ListProjectVisibleEvents(w.id, opt, gitlab.WithContext(ctx)) {
 		if err != nil {
-			return fmt.Errorf("failed to list events for project %d: %w", projectID, err)
+			return fmt.Errorf("failed to list events for project %d: %w", w.id, err)
 		}
 
-		if r.afterCeiling(eventsapi.ParseEventTime(event.CreatedAt)) {
+		if w.owner.afterCeiling(eventsapi.ParseEventTime(event.CreatedAt)) {
 			continue
 		}
 
-		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, counter, r.opts.Actors, event)
+		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, w.commits, w.owner.opts.Actors, event)
 		if commitsErr != nil {
-			return fmt.Errorf("project %d: %w", projectID, commitsErr)
+			return fmt.Errorf("project %d: %w", w.id, commitsErr)
 		}
 
-		activities := append(eventsapi.NormalizeProjectEvent(event), eventsapi.NormalizeWikiPageEvent(event, r.projectPath)...)
+		activities := append(eventsapi.NormalizeProjectEvent(event), eventsapi.NormalizeWikiPageEvent(event, w.path)...)
 
-		processErr := r.process(ctx, append(activities, commits...))
+		processErr := w.owner.process(ctx, append(activities, commits...))
 		if processErr != nil {
 			return processErr
 		}
 
-		r.report.Events++
-		r.advanceEventsCursor(event)
+		w.advanceEventsCursor(event)
 
-		flushErr := r.maybeFlush()
-		if flushErr != nil {
-			return flushErr
+		countErr := w.counted(func(report *Report) { report.Events++ })
+		if countErr != nil {
+			return countErr
 		}
 	}
 
@@ -67,24 +64,24 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 
 // advanceEventsCursor moves the project's date cursor forward to the
 // event's date. It never moves backwards.
-func (r *runner) advanceEventsCursor(event *gitlab.ProjectEvent) {
+func (w *projectWalk) advanceEventsCursor(event *gitlab.ProjectEvent) {
 	occurredAt := eventsapi.ParseEventTime(event.CreatedAt)
 	if occurredAt.IsZero() {
 		return
 	}
 
 	date := occurredAt.Format(cursorDateLayout)
-	if date > r.progress.EventsCursor {
-		r.progress.EventsCursor = date
+	if date > w.cursor.EventsCursor {
+		w.cursor.EventsCursor = date
 	}
 }
 
-// walkProjectPipelines replays a project's pipelines in ID order,
+// walkPipelines replays a project's pipelines in ID order,
 // resuming after the saved pipeline ID. The latest outcome per ref is
 // tracked to detect build fixes; a ref's first pipeline in the window is
 // never a fix.
-func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) error {
-	pipelines, err := r.listPipelines(ctx, projectID)
+func (w *projectWalk) walkPipelines(ctx context.Context) error {
+	pipelines, err := w.listPipelines(ctx)
 	if err != nil {
 		return err
 	}
@@ -92,24 +89,23 @@ func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) erro
 	outcomes := map[string]gitlab.BuildStateValue{}
 
 	for i := range pipelines {
-		pipeline := pipelines[i].restPipeline(projectID)
+		pipeline := pipelines[i].restPipeline(w.id)
 
 		previous := outcomes[pipeline.Ref]
 		recordOutcome(outcomes, pipeline)
 
-		if pipeline.ID <= r.progress.LastPipelineID || r.afterCeiling(eventsapi.TimeOrZero(pipeline.CreatedAt)) {
+		if pipeline.ID <= w.cursor.LastPipelineID || w.owner.afterCeiling(eventsapi.TimeOrZero(pipeline.CreatedAt)) {
 			continue
 		}
 
-		err = r.process(ctx, append(eventsapi.NormalizePipeline(pipeline), eventsapi.NormalizePipelineFix(pipeline, previous)...))
+		err = w.owner.process(ctx, append(eventsapi.NormalizePipeline(pipeline), eventsapi.NormalizePipelineFix(pipeline, previous)...))
 		if err != nil {
 			return err
 		}
 
-		r.report.Pipelines++
-		r.progress.LastPipelineID = pipeline.ID
+		w.cursor.LastPipelineID = pipeline.ID
 
-		err = r.maybeFlush()
+		err = w.counted(func(report *Report) { report.Pipelines++ })
 		if err != nil {
 			return err
 		}
@@ -120,24 +116,25 @@ func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) erro
 
 // listPipelines returns summaries of the project's pipelines created since
 // the floor, oldest first.
-func (r *runner) listPipelines(ctx context.Context, projectID int64) ([]pipelineSummary, error) {
+func (w *projectWalk) listPipelines(ctx context.Context) ([]pipelineSummary, error) {
 	filter := &gitlabclient.PipelineFilter{}
 
 	// Created since the floor implies updated since it.
-	if !r.opts.Since.IsZero() {
-		filter.UpdatedAfter = &r.opts.Since
+	since := w.owner.opts.Since
+	if !since.IsZero() {
+		filter.UpdatedAfter = &since
 	}
 
 	builder := &summaryBuilder{strings: map[string]string{}, users: map[int64]*gitlab.BasicUser{}}
 
 	var pipelines []pipelineSummary
 
-	for pipeline, err := range r.read.ListProjectPipelinesWithUser(r.projectPath, projectID, filter, gitlab.WithContext(ctx)) {
+	for pipeline, err := range w.owner.read.ListProjectPipelinesWithUser(w.path, w.id, filter, gitlab.WithContext(ctx)) {
 		if err != nil {
-			return nil, fmt.Errorf("failed to list pipelines for project %d: %w", projectID, err)
+			return nil, fmt.Errorf("failed to list pipelines for project %d: %w", w.id, err)
 		}
 
-		if !r.opts.Since.IsZero() && eventsapi.TimeOrZero(pipeline.CreatedAt).Before(r.opts.Since) {
+		if !since.IsZero() && eventsapi.TimeOrZero(pipeline.CreatedAt).Before(since) {
 			continue
 		}
 
@@ -158,9 +155,9 @@ func recordOutcome(outcomes map[string]gitlab.BuildStateValue, pipeline *gitlab.
 	}
 }
 
-// walkProjectMergeRequests replays a project's merged merge requests, to
+// walkMergeRequests replays a project's merged merge requests, to
 // credit their authors. It keeps no cursor.
-func (r *runner) walkProjectMergeRequests(ctx context.Context, projectID int64) error {
+func (w *projectWalk) walkMergeRequests(ctx context.Context) error {
 	opt := &gitlab.ListProjectMergeRequestsOptions{
 		ListOptions: gitlab.ListOptions{PerPage: pageSize},
 		State:       new("merged"),
@@ -168,66 +165,66 @@ func (r *runner) walkProjectMergeRequests(ctx context.Context, projectID int64) 
 		Sort:        new("asc"),
 	}
 
+	since := w.owner.opts.Since
+
 	// Merged since the floor implies updated since it.
-	if !r.opts.Since.IsZero() {
-		opt.UpdatedAfter = &r.opts.Since
+	if !since.IsZero() {
+		opt.UpdatedAfter = &since
 	}
 
-	for merged, err := range r.read.ListProjectMergeRequests(projectID, opt, gitlab.WithContext(ctx)) {
+	for merged, err := range w.owner.read.ListProjectMergeRequests(w.id, opt, gitlab.WithContext(ctx)) {
 		if err != nil {
-			return fmt.Errorf("failed to list merge requests for project %d: %w", projectID, err)
+			return fmt.Errorf("failed to list merge requests for project %d: %w", w.id, err)
 		}
 
 		mergedAt := eventsapi.TimeOrZero(merged.MergedAt)
-		if r.afterCeiling(mergedAt) || !r.opts.Since.IsZero() && mergedAt.Before(r.opts.Since) {
+		if w.owner.afterCeiling(mergedAt) || !since.IsZero() && mergedAt.Before(since) {
 			continue
 		}
 
-		processErr := r.process(ctx, eventsapi.NormalizeMergedMergeRequest(merged))
+		processErr := w.owner.process(ctx, eventsapi.NormalizeMergedMergeRequest(merged))
 		if processErr != nil {
 			return processErr
 		}
 
-		r.report.MergeRequests++
-
-		flushErr := r.maybeFlush()
-		if flushErr != nil {
-			return flushErr
+		countErr := w.counted(func(report *Report) { report.MergeRequests++ })
+		if countErr != nil {
+			return countErr
 		}
 	}
 
 	return nil
 }
 
-// walkProjectReleases replays a project's releases in the window. It keeps
+// walkReleases replays a project's releases in the window. It keeps
 // no cursor.
-func (r *runner) walkProjectReleases(ctx context.Context, projectID int64) error {
+func (w *projectWalk) walkReleases(ctx context.Context) error {
 	opt := &gitlab.ListReleasesOptions{
 		ListOptions: gitlab.ListOptions{PerPage: pageSize},
 		OrderBy:     new("created_at"),
 		Sort:        new("asc"),
 	}
 
-	for release, err := range r.read.ListReleases(projectID, opt, gitlab.WithContext(ctx)) {
+	since := w.owner.opts.Since
+
+	for release, err := range w.owner.read.ListReleases(w.id, opt, gitlab.WithContext(ctx)) {
 		if err != nil {
-			return fmt.Errorf("failed to list releases for project %d: %w", projectID, err)
+			return fmt.Errorf("failed to list releases for project %d: %w", w.id, err)
 		}
 
 		createdAt := eventsapi.TimeOrZero(release.CreatedAt)
-		if r.afterCeiling(createdAt) || !r.opts.Since.IsZero() && createdAt.Before(r.opts.Since) {
+		if w.owner.afterCeiling(createdAt) || !since.IsZero() && createdAt.Before(since) {
 			continue
 		}
 
-		processErr := r.process(ctx, eventsapi.NormalizeRelease(projectID, release))
+		processErr := w.owner.process(ctx, eventsapi.NormalizeRelease(w.id, release))
 		if processErr != nil {
 			return processErr
 		}
 
-		r.report.Releases++
-
-		flushErr := r.maybeFlush()
-		if flushErr != nil {
-			return flushErr
+		countErr := w.counted(func(report *Report) { report.Releases++ })
+		if countErr != nil {
+			return countErr
 		}
 	}
 

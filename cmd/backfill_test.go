@@ -18,12 +18,13 @@ func TestBuildRootCmd_BindsBackfillFlags(t *testing.T) {
 		"--backfill", "force",
 		"--backfill-since", "2024-01-01",
 		"--backfill-rate", "2.5",
+		"--backfill-concurrency", "8",
 	})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if cfg.BackfillMode != "force" || cfg.BackfillSince != "2024-01-01" || cfg.BackfillRate != 2.5 {
+	if cfg.BackfillMode != "force" || cfg.BackfillSince != "2024-01-01" || cfg.BackfillRate != 2.5 || cfg.BackfillConcurrency != 8 {
 		t.Errorf("expected the backfill flags to be bound, got %+v", cfg)
 	}
 }
