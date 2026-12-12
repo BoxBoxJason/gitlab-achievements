@@ -30,6 +30,8 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 		opt.After = &after
 	}
 
+	counter := eventsapi.ForProject(r.opts.Commits, projectID, r.opts.Since)
+
 	for event, err := range r.read.ListProjectVisibleEvents(projectID, opt, gitlab.WithContext(ctx)) {
 		if err != nil {
 			return fmt.Errorf("failed to list events for project %d: %w", projectID, err)
@@ -39,7 +41,7 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 			continue
 		}
 
-		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, r.opts.Commits, r.opts.Actors, event)
+		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, counter, r.opts.Actors, event)
 		if commitsErr != nil {
 			return fmt.Errorf("project %d: %w", projectID, commitsErr)
 		}

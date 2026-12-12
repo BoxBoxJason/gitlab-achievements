@@ -3,6 +3,7 @@ package eventsapi
 import (
 	"context"
 	"fmt"
+	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
@@ -13,6 +14,22 @@ import (
 // satisfied by *Counter.
 type CommitAuthorship interface {
 	Authored(ctx context.Context, push *Push) (int64, error)
+}
+
+// ProjectScoped is a CommitAuthorship that can be narrowed to the pushes of
+// one project, satisfied by *Counter.
+type ProjectScoped interface {
+	ForProject(projectID int64, since time.Time) CommitAuthorship
+}
+
+// ForProject narrows counter to the pushes of projectID when it supports
+// it, and returns it unchanged otherwise.
+func ForProject(counter CommitAuthorship, projectID int64, since time.Time) CommitAuthorship {
+	if scoped, ok := counter.(ProjectScoped); ok {
+		return scoped.ForProject(projectID, since)
+	}
+
+	return counter
 }
 
 // AuthoredCommits credits a branch push event's author with the commits of

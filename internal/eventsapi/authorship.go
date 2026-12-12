@@ -56,9 +56,22 @@ type Push struct {
 type Counter struct {
 	emails  EmailSource
 	commits CommitSource
+	graphs  GraphSource
 	now     func() time.Time
 	cache   map[int64]cachedEmails
 	mu      sync.Mutex
+}
+
+// CounterOption configures a Counter.
+type CounterOption func(*Counter)
+
+// WithCommitGraph lets the counters ForProject returns read a project's
+// commits from source in one listing, once the project's pushes have cost
+// as many commit requests as the listing is expected to.
+func WithCommitGraph(source GraphSource) CounterOption {
+	return func(c *Counter) {
+		c.graphs = source
+	}
 }
 
 // cachedEmails is a user's lowercased email set and when it was read.
@@ -69,13 +82,19 @@ type cachedEmails struct {
 
 // NewCounter builds a Counter reading emails and commits from the given
 // sources.
-func NewCounter(emails EmailSource, commits CommitSource) *Counter {
-	return &Counter{
+func NewCounter(emails EmailSource, commits CommitSource, opts ...CounterOption) *Counter {
+	counter := &Counter{
 		emails:  emails,
 		commits: commits,
 		now:     time.Now,
 		cache:   map[int64]cachedEmails{},
 	}
+
+	for _, opt := range opts {
+		opt(counter)
+	}
+
+	return counter
 }
 
 // Authored returns how many of the push's commits have an author email
@@ -84,6 +103,11 @@ func NewCounter(emails EmailSource, commits CommitSource) *Counter {
 // zero, as do commits the read token may not list. Emails the write token
 // may not read are left out.
 func (c *Counter) Authored(ctx context.Context, push *Push) (int64, error) {
+	return c.countAuthored(ctx, push, c.authorEmails)
+}
+
+// countAuthored is Authored with the push's author emails read by resolve.
+func (c *Counter) countAuthored(ctx context.Context, push *Push, resolve func(context.Context, *Push) ([]string, error)) (int64, error) {
 	if push.Total <= 0 || missingSHA(push.After) {
 		return 0, nil
 	}
@@ -93,7 +117,7 @@ func (c *Counter) Authored(ctx context.Context, push *Push) (int64, error) {
 		return 0, err
 	}
 
-	authors, err := c.authorEmails(ctx, push)
+	authors, err := resolve(ctx, push)
 	if err != nil {
 		return 0, ignoreUnreadable(err)
 	}
