@@ -104,6 +104,8 @@ separately, so they never appear in a pod spec.
   value: {{ .Values.config.backfill.since | quote }}
 - name: BACKFILL_RATE
   value: {{ .Values.config.backfill.rate | quote }}
+- name: BACKFILL_CONCURRENCY
+  value: {{ .Values.config.backfill.concurrency | quote }}
 - name: RECONCILE_INTERVAL
   value: {{ .Values.config.reconcile.interval | quote }}
 - name: RECONCILE_LOOKBACK

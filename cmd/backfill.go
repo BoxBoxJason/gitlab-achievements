@@ -153,16 +153,18 @@ func executeBackfill(
 
 	zap.L().Info("historical backfill starting",
 		zap.Float64("requests_per_second", cfg.BackfillRate),
+		zap.Int("concurrency", cfg.BackfillConcurrency),
 		zap.Bool("force", force),
 		zap.String("since", backfillSinceField(since)),
 	)
 
 	report, err := backfill.Run(ctx, readClient, conn, achievements, &backfill.Options{
-		Since:   since,
-		Until:   until,
-		Force:   force,
-		Commits: eventsapi.NewCounter(writeClient, readClient, eventsapi.WithCommitGraph(readClient)),
-		Actors:  achievements,
+		Since:       since,
+		Until:       until,
+		Force:       force,
+		Concurrency: cfg.BackfillConcurrency,
+		Commits:     eventsapi.NewCounter(writeClient, readClient, eventsapi.WithCommitGraph(readClient)),
+		Actors:      achievements,
 	})
 	if err != nil {
 		return fmt.Errorf("historical backfill failed: %w", err)

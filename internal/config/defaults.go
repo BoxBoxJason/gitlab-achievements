@@ -18,10 +18,6 @@ func (c *Config) applyDefaults() {
 		c.MetricsAddr = DefaultMetricsAddr
 	}
 
-	if strings.TrimSpace(c.BackfillMode) == "" {
-		c.BackfillMode = string(DefaultBackfillMode)
-	}
-
 	if strings.TrimSpace(c.HookScope) == "" {
 		c.HookScope = string(DefaultHookScope)
 	}
@@ -34,10 +30,7 @@ func (c *Config) applyDefaults() {
 		c.HookRate = DefaultHookRate
 	}
 
-	if c.BackfillRate == 0 {
-		c.BackfillRate = DefaultBackfillRate
-	}
-
+	c.applyBackfillDefaults()
 	c.applyReconcileDefaults()
 	c.applyAPIDefaults()
 
@@ -48,6 +41,21 @@ func (c *Config) applyDefaults() {
 	}
 
 	c.WebhookURL = strings.TrimRight(c.WebhookURL, "/")
+}
+
+// applyBackfillDefaults fills in the backfill defaults.
+func (c *Config) applyBackfillDefaults() {
+	if strings.TrimSpace(c.BackfillMode) == "" {
+		c.BackfillMode = string(DefaultBackfillMode)
+	}
+
+	if c.BackfillRate == 0 {
+		c.BackfillRate = DefaultBackfillRate
+	}
+
+	if c.BackfillConcurrency == 0 {
+		c.BackfillConcurrency = DefaultBackfillConcurrency
+	}
 }
 
 // applyReconcileDefaults fills in the reconciliation defaults.

@@ -40,6 +40,9 @@ const (
 	// DefaultBackfillRate is the backfill's request-per-second cap when none is
 	// configured.
 	DefaultBackfillRate = 5.0
+	// DefaultBackfillConcurrency is how many projects the backfill walks at
+	// once when none is configured.
+	DefaultBackfillConcurrency = 4
 	// DefaultHookRate is the webhook sweep's request-per-second cap when none
 	// is configured.
 	DefaultHookRate = 20.0
@@ -180,6 +183,8 @@ type Config struct {
 	ExcludeUsers []string
 	// BackfillRate caps the backfill's requests per second.
 	BackfillRate float64
+	// BackfillConcurrency is how many projects the backfill walks at once.
+	BackfillConcurrency int
 	// HookRate caps the webhook sweep's targets per second.
 	HookRate float64
 	// SessionLifetime is how long a browser stays logged in.

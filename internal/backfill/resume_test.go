@@ -22,7 +22,7 @@ func TestRun_ResumesAfterTheLastFinishedProject(t *testing.T) {
 		CreatedAt: "2024-05-04T10:00:00Z",
 	}}
 
-	if err := saveProgress(conn, progress{LastProjectID: 1}); err != nil {
+	if err := saveProgress(conn, &progress{LastProjectID: 1}); err != nil {
 		t.Fatalf("failed to seed progress: %v", err)
 	}
 
@@ -65,8 +65,8 @@ func TestRun_ResumesMidProjectFromTheSavedPhaseAndCursors(t *testing.T) {
 
 	// Interrupted after the events phase, having already processed
 	// pipeline 499.
-	seeded := progress{Phase: phasePipelines, CurrentProjectID: 1, LastPipelineID: 499}
-	if err := saveProgress(conn, seeded); err != nil {
+	seeded := progress{InFlight: map[int64]projectCursor{1: {Phase: phasePipelines, LastPipelineID: 499}}}
+	if err := saveProgress(conn, &seeded); err != nil {
 		t.Fatalf("failed to seed progress: %v", err)
 	}
 
@@ -100,7 +100,7 @@ func TestRun_ResumedEventsWalkAsksForTheCursorDayOnwards(t *testing.T) {
 	conn := testConn(t)
 	read := oneProjectInstance()
 
-	if err := saveProgress(conn, progress{Phase: phaseEvents, CurrentProjectID: 1, EventsCursor: "2024-05-03"}); err != nil {
+	if err := saveProgress(conn, &progress{InFlight: map[int64]projectCursor{1: {Phase: phaseEvents, EventsCursor: "2024-05-03"}}}); err != nil {
 		t.Fatalf("failed to seed progress: %v", err)
 	}
 

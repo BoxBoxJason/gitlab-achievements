@@ -35,6 +35,7 @@ func bindFlags(rootCmd *cobra.Command, cfg *config.Config) {
 	flags.StringVar(&cfg.BackfillMode, "backfill", envOrDefault("BACKFILL", string(config.DefaultBackfillMode)), "Whether the server walks the instance's history itself (auto, off, force)")
 	flags.StringVar(&cfg.BackfillSince, "backfill-since", os.Getenv("BACKFILL_SINCE"), "How far back the historical backfill reaches, as a date (2006-01-02) or duration (720h); empty walks everything")
 	flags.Float64Var(&cfg.BackfillRate, "backfill-rate", envFloatOrDefault("BACKFILL_RATE", config.DefaultBackfillRate), "Requests per second the historical backfill is allowed to issue")
+	flags.IntVar(&cfg.BackfillConcurrency, "backfill-concurrency", envIntOrDefault("BACKFILL_CONCURRENCY", config.DefaultBackfillConcurrency), "Projects the historical backfill walks at once, all within --backfill-rate")
 	flags.StringVar(&cfg.ReconcileMode, "reconcile", envOrDefault("RECONCILE", string(config.DefaultReconcileMode)), "Whether the server re-reads recent activity on a timer to heal lost webhook deliveries (auto, off)")
 	flags.DurationVar(&cfg.ReconcileInterval, "reconcile-interval", envDurationOrDefault("RECONCILE_INTERVAL", config.DefaultReconcileInterval), "How often the reconciliation sync re-reads recent activity")
 	flags.DurationVar(&cfg.ReconcileLookback, "reconcile-lookback", envDurationOrDefault("RECONCILE_LOOKBACK", config.DefaultReconcileLookback), "How far back each reconciliation pass reaches; must exceed --reconcile-interval so passes overlap")
@@ -74,6 +75,17 @@ func envOrDefault(key, fallback string) string {
 // it is unset or unparsable.
 func envFloatOrDefault(key string, fallback float64) float64 {
 	parsed, err := strconv.ParseFloat(os.Getenv(key), 64)
+	if err != nil {
+		return fallback
+	}
+
+	return parsed
+}
+
+// envIntOrDefault reads an integer environment variable, or fallback when
+// it is unset or unparsable.
+func envIntOrDefault(key string, fallback int) int {
+	parsed, err := strconv.Atoi(os.Getenv(key))
 	if err != nil {
 		return fallback
 	}

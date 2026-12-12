@@ -1,6 +1,7 @@
 package backfill
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
@@ -64,7 +65,7 @@ func TestRun_RecordsTheCompletionWatermark(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if saved != (progress{}) {
+	if !reflect.DeepEqual(saved, progress{}) {
 		t.Errorf("expected the in-flight cursor to be cleared on completion, got %+v", saved)
 	}
 }
