@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/driver/mysql"
@@ -30,12 +31,36 @@ func Open(dsn string) (*gorm.DB, error) {
 		return nil, err
 	}
 
-	conn, err := gorm.Open(dialector, &gorm.Config{Logger: newGormLogger()})
+	conn, err := gorm.Open(dialector, gormConfig(dialector))
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
 
 	return conn, nil
+}
+
+// sqliteDialect is the name gorm's SQLite dialector reports.
+const sqliteDialect = "sqlite"
+
+// Prepared statement cache bounds for SQLite.
+const (
+	preparedStatementsMax = 256
+	preparedStatementsTTL = time.Hour
+)
+
+// gormConfig returns the gorm settings for dialector. SQLite caches prepared
+// statements, since parsing SQL is a large share of its per-query cost; the
+// server-backed drivers prepare and cache statements on their own.
+func gormConfig(dialector gorm.Dialector) *gorm.Config {
+	config := &gorm.Config{Logger: newGormLogger()}
+
+	if dialector.Name() == sqliteDialect {
+		config.PrepareStmt = true
+		config.PrepareStmtMaxSize = preparedStatementsMax
+		config.PrepareStmtTTL = preparedStatementsTTL
+	}
+
+	return config
 }
 
 // dialectorFor picks the gorm dialector matching the DSN's scheme. Errors
@@ -180,7 +205,7 @@ const utcSuffix = "+00:00"
 // offset in UTC. SQLite compares times as text, so mixed offsets sort
 // incorrectly. Other DBMSs need no normalization.
 func normalizeAwardTimes(conn *gorm.DB) error {
-	if conn.Name() != "sqlite" {
+	if conn.Name() != sqliteDialect {
 		return nil
 	}
 
