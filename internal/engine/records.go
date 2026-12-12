@@ -145,31 +145,22 @@ func setCounter(txn *gorm.DB, userID int64, criteriaKey string, value int64) err
 // threshold count reaches and that the user does not hold yet. It returns
 // how many awards were recorded.
 func awardReachedTiers(txn *gorm.DB, userID int64, criteriaKey string, count int64, occurredAt time.Time) (int, error) {
-	var definitions []db.AchievementDefinition
+	held := txn.Model(&db.Award{}).
+		Select("1").
+		Where("awards.user_id = ? AND awards.achievement_definition_id = achievement_definitions.id", userID)
 
-	err := txn.Where("criteria_key = ? AND threshold <= ?", criteriaKey, count).Find(&definitions).Error
+	var definitionIDs []int64
+
+	err := txn.Model(&db.AchievementDefinition{}).
+		Where("criteria_key = ? AND threshold <= ?", criteriaKey, count).
+		Where("NOT EXISTS (?)", held).
+		Order("id").
+		Pluck("id", &definitionIDs).Error
 	if err != nil {
-		return 0, fmt.Errorf("failed to load %q achievement definitions: %w", criteriaKey, err)
+		return 0, fmt.Errorf("failed to load unheld %q achievement definitions for user %d: %w", criteriaKey, userID, err)
 	}
 
-	var awarded int
-
-	for i := range definitions {
-		definitionID := definitions[i].ID
-
-		var held int64
-
-		err = txn.Model(&db.Award{}).
-			Where("user_id = ? AND achievement_definition_id = ?", userID, definitionID).
-			Count(&held).Error
-		if err != nil {
-			return awarded, fmt.Errorf("failed to check award %d for user %d: %w", definitionID, userID, err)
-		}
-
-		if held > 0 {
-			continue
-		}
-
+	for _, definitionID := range definitionIDs {
 		// Stored in UTC so awarded_at compares correctly on SQLite, which
 		// stores times as text.
 		err = txn.Create(&db.Award{
@@ -179,11 +170,9 @@ func awardReachedTiers(txn *gorm.DB, userID int64, criteriaKey string, count int
 			AwardedAt:               occurredAt.UTC(),
 		}).Error
 		if err != nil {
-			return awarded, fmt.Errorf("failed to record award %d for user %d: %w", definitionID, userID, err)
+			return 0, fmt.Errorf("failed to record award %d for user %d: %w", definitionID, userID, err)
 		}
-
-		awarded++
 	}
 
-	return awarded, nil
+	return len(definitionIDs), nil
 }

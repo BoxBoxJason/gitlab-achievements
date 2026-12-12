@@ -3,7 +3,7 @@
 // Cumulative criteria (commits, merge requests, pipelines) are running totals
 // that every matching event advances. Set-derived criteria (active days,
 // streaks, night-owl and early-bird days, projects contributed to) are
-// recomputed from the sets the activity adds to. Every catalog tier whose
+// updated from the sets the activity adds to. Every catalog tier whose
 // threshold is reached is recorded as a db.AwardStatusPending award, and the
 // user's EXP total is recomputed in the same transaction.
 package engine
