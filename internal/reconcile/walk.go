@@ -3,6 +3,8 @@ package reconcile
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
@@ -54,27 +56,29 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 }
 
 // walkProjectPipelines re-reads a project's pipelines updated in the
-// window.
+// window, then whether each passing one fixed its ref's build.
 func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) error {
-	opt := &gitlab.ListProjectPipelinesOptions{
-		ListOptions:  gitlab.ListOptions{PerPage: pageSize},
-		UpdatedAfter: &r.since,
-		OrderBy:      new("id"),
-		Sort:         new("asc"),
-	}
+	filter := &gitlabclient.PipelineFilter{UpdatedAfter: &r.since}
+	passed := map[string][]*gitlab.Pipeline{}
 
-	for info, err := range r.read.ListProjectPipelines(projectID, opt, gitlab.WithContext(ctx)) {
+	for pipeline, err := range r.read.ListProjectPipelinesWithUser(r.projectPath, projectID, filter, gitlab.WithContext(ctx)) {
 		if err != nil {
 			return fmt.Errorf("failed to list pipelines for project %d: %w", projectID, err)
 		}
 
-		processErr := r.processPipeline(ctx, projectID, info.ID)
-		if processErr != nil {
-			return processErr
+		err = r.process(ctx, eventsapi.NormalizePipeline(pipeline))
+		if err != nil {
+			return err
+		}
+
+		r.report.Pipelines++
+
+		if gitlab.BuildStateValue(pipeline.Status) == gitlab.Success && pipeline.Ref != "" {
+			passed[pipeline.Ref] = append(passed[pipeline.Ref], pipeline)
 		}
 	}
 
-	return nil
+	return r.processPipelineFixes(ctx, projectID, passed)
 }
 
 // walkProjectMergeRequests re-reads the merge requests merged in the
@@ -135,45 +139,30 @@ func (r *runner) walkProjectReleases(ctx context.Context, projectID int64) error
 	return nil
 }
 
-// processPipeline fetches one pipeline and processes its activities,
-// including whether it fixed the build. A pipeline deleted since it was
-// listed is skipped.
-func (r *runner) processPipeline(ctx context.Context, projectID, pipelineID int64) error {
-	pipeline, err := r.read.GetPipeline(projectID, pipelineID, gitlab.WithContext(ctx))
-	if err != nil {
-		if gitlabclient.IsNotFound(err) {
-			return nil
+// processPipelineFixes counts each passing pipeline as having fixed the
+// build when the previous finished pipeline on its ref failed, with one
+// lookup per ref.
+func (r *runner) processPipelineFixes(ctx context.Context, projectID int64, passed map[string][]*gitlab.Pipeline) error {
+	for _, ref := range slices.Sorted(maps.Keys(passed)) {
+		pipelines := passed[ref]
+
+		ids := make([]int64, 0, len(pipelines))
+		for _, pipeline := range pipelines {
+			ids = append(ids, pipeline.ID)
 		}
 
-		return fmt.Errorf("failed to get pipeline %d of project %d: %w", pipelineID, projectID, err)
-	}
+		outcomes, err := r.read.LastPipelineOutcomes(projectID, ref, ids, gitlab.WithContext(ctx))
+		if err != nil {
+			return fmt.Errorf("failed to look up the pipelines before those passing on %s in project %d: %w", ref, projectID, err)
+		}
 
-	err = r.process(ctx, eventsapi.NormalizePipeline(pipeline))
-	if err != nil {
-		return err
+		for _, pipeline := range pipelines {
+			err = r.process(ctx, eventsapi.NormalizePipelineFix(pipeline, outcomes[pipeline.ID]))
+			if err != nil {
+				return err
+			}
+		}
 	}
-
-	err = r.processPipelineFix(ctx, projectID, pipeline)
-	if err != nil {
-		return err
-	}
-
-	r.report.Pipelines++
 
 	return nil
-}
-
-// processPipelineFix counts a successful pipeline as having fixed the
-// build when the previous pipeline on its ref failed.
-func (r *runner) processPipelineFix(ctx context.Context, projectID int64, pipeline *gitlab.Pipeline) error {
-	if gitlab.BuildStateValue(pipeline.Status) != gitlab.Success || pipeline.Ref == "" {
-		return nil
-	}
-
-	previous, err := r.read.LastPipelineOutcome(projectID, pipeline.Ref, pipeline.ID, gitlab.WithContext(ctx))
-	if err != nil {
-		return fmt.Errorf("failed to look up the pipeline before %d of project %d: %w", pipeline.ID, projectID, err)
-	}
-
-	return r.process(ctx, eventsapi.NormalizePipelineFix(pipeline, previous))
 }

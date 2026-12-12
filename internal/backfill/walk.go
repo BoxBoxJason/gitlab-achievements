@@ -1,8 +1,10 @@
 package backfill
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
@@ -80,81 +82,74 @@ func (r *runner) advanceEventsCursor(event *gitlab.ProjectEvent) {
 // tracked to detect build fixes; a ref's first pipeline in the window is
 // never a fix.
 func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) error {
-	opt := &gitlab.ListProjectPipelinesOptions{
-		ListOptions: gitlab.ListOptions{PerPage: pageSize},
-		OrderBy:     new("id"),
-		Sort:        new("asc"),
-	}
-
-	if !r.opts.Since.IsZero() {
-		opt.CreatedAfter = &r.opts.Since
-	}
-
-	outcomes := map[string]gitlab.BuildStateValue{}
-
-	for info, err := range r.read.ListProjectPipelines(projectID, opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list pipelines for project %d: %w", projectID, err)
-		}
-
-		previous := outcomes[info.Ref]
-		recordOutcome(outcomes, info)
-
-		if info.ID <= r.progress.LastPipelineID {
-			continue
-		}
-
-		// Checked before fetching the pipeline's detail.
-		if r.afterCeiling(eventsapi.TimeOrZero(info.CreatedAt)) {
-			continue
-		}
-
-		processErr := r.processPipeline(ctx, projectID, info.ID, previous)
-		if processErr != nil {
-			return processErr
-		}
-
-		r.progress.LastPipelineID = info.ID
-
-		flushErr := r.maybeFlush()
-		if flushErr != nil {
-			return flushErr
-		}
-	}
-
-	return nil
-}
-
-// recordOutcome records a successful or failed pipeline as the latest
-// outcome on its ref.
-func recordOutcome(outcomes map[string]gitlab.BuildStateValue, info *gitlab.PipelineInfo) {
-	status := gitlab.BuildStateValue(info.Status)
-	if status == gitlab.Success || status == gitlab.Failed {
-		outcomes[info.Ref] = status
-	}
-}
-
-// processPipeline fetches one pipeline and processes its activities, as a
-// fix when previous is a failure. A pipeline deleted since it was listed is
-// skipped.
-func (r *runner) processPipeline(ctx context.Context, projectID, pipelineID int64, previous gitlab.BuildStateValue) error {
-	pipeline, err := r.read.GetPipeline(projectID, pipelineID, gitlab.WithContext(ctx))
-	if err != nil {
-		if gitlabclient.IsNotFound(err) {
-			return nil
-		}
-
-		return fmt.Errorf("failed to get pipeline %d of project %d: %w", pipelineID, projectID, err)
-	}
-
-	err = r.process(ctx, append(eventsapi.NormalizePipeline(pipeline), eventsapi.NormalizePipelineFix(pipeline, previous)...))
+	pipelines, err := r.listPipelines(ctx, projectID)
 	if err != nil {
 		return err
 	}
 
-	r.report.Pipelines++
+	outcomes := map[string]gitlab.BuildStateValue{}
+
+	for _, pipeline := range pipelines {
+		previous := outcomes[pipeline.Ref]
+		recordOutcome(outcomes, pipeline)
+
+		if pipeline.ID <= r.progress.LastPipelineID || r.afterCeiling(eventsapi.TimeOrZero(pipeline.CreatedAt)) {
+			continue
+		}
+
+		err = r.process(ctx, append(eventsapi.NormalizePipeline(pipeline), eventsapi.NormalizePipelineFix(pipeline, previous)...))
+		if err != nil {
+			return err
+		}
+
+		r.report.Pipelines++
+		r.progress.LastPipelineID = pipeline.ID
+
+		err = r.maybeFlush()
+		if err != nil {
+			return err
+		}
+	}
 
 	return nil
+}
+
+// listPipelines returns the project's pipelines created since the floor,
+// oldest first.
+func (r *runner) listPipelines(ctx context.Context, projectID int64) ([]*gitlab.Pipeline, error) {
+	filter := &gitlabclient.PipelineFilter{}
+
+	// Created since the floor implies updated since it.
+	if !r.opts.Since.IsZero() {
+		filter.UpdatedAfter = &r.opts.Since
+	}
+
+	var pipelines []*gitlab.Pipeline
+
+	for pipeline, err := range r.read.ListProjectPipelinesWithUser(r.projectPath, projectID, filter, gitlab.WithContext(ctx)) {
+		if err != nil {
+			return nil, fmt.Errorf("failed to list pipelines for project %d: %w", projectID, err)
+		}
+
+		if !r.opts.Since.IsZero() && eventsapi.TimeOrZero(pipeline.CreatedAt).Before(r.opts.Since) {
+			continue
+		}
+
+		pipelines = append(pipelines, pipeline)
+	}
+
+	slices.SortFunc(pipelines, func(a, b *gitlab.Pipeline) int { return cmp.Compare(a.ID, b.ID) })
+
+	return pipelines, nil
+}
+
+// recordOutcome records a successful or failed pipeline as the latest
+// outcome on its ref.
+func recordOutcome(outcomes map[string]gitlab.BuildStateValue, pipeline *gitlab.Pipeline) {
+	status := gitlab.BuildStateValue(pipeline.Status)
+	if status == gitlab.Success || status == gitlab.Failed {
+		outcomes[pipeline.Ref] = status
+	}
 }
 
 // walkProjectMergeRequests replays a project's merged merge requests, to

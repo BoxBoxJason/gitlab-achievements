@@ -13,6 +13,7 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	appdb "github.com/boxboxjason/gitlab-achievements/internal/db"
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
+	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
 // startedAt is the fixed "now" every pass in these tests runs at, so the
@@ -55,18 +56,18 @@ type fakeReader struct {
 	projectsOpt  gitlab.ListProjectsOptions
 	projectsErr  error
 	previous     map[int64]gitlab.BuildStateValue
-	details      map[int64]*gitlab.Pipeline
 	merged       map[int64][]*gitlab.BasicMergeRequest
 	releases     map[int64][]*gitlab.Release
-	pipelines    map[int64][]*gitlab.PipelineInfo
+	pipelines    map[int64][]*gitlab.Pipeline
 	eventsErr    map[int64]error
 	pipelinesErr map[int64]error
 	events       map[int64][]*gitlab.ProjectEvent
 	eventsOpt    map[int64]gitlab.ListProjectVisibleEventsOptions
-	pipelinesOpt map[int64]gitlab.ListProjectPipelinesOptions
+	pipelinesOpt map[int64]gitlabclient.PipelineFilter
 	mergedOpt    map[int64]gitlab.ListProjectMergeRequestsOptions
 	projects     []*gitlab.Project
 	lookups      []int64
+	lookupRefs   []string
 }
 
 func (f *fakeReader) ListProjects(opt *gitlab.ListProjectsOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Project, error] {
@@ -111,37 +112,26 @@ func (f *fakeReader) ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVi
 	}
 }
 
-func (f *fakeReader) ListProjectPipelines(pid any, opt *gitlab.ListProjectPipelinesOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.PipelineInfo, error] {
-	projectID := asInt64(pid)
-
+func (f *fakeReader) ListProjectPipelinesWithUser(_ string, projectID int64, filter *gitlabclient.PipelineFilter, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error] {
 	if f.pipelinesOpt == nil {
-		f.pipelinesOpt = map[int64]gitlab.ListProjectPipelinesOptions{}
+		f.pipelinesOpt = map[int64]gitlabclient.PipelineFilter{}
 	}
 
-	f.pipelinesOpt[projectID] = *opt
+	f.pipelinesOpt[projectID] = *filter
 
-	return func(yield func(*gitlab.PipelineInfo, error) bool) {
+	return func(yield func(*gitlab.Pipeline, error) bool) {
 		if err := f.pipelinesErr[projectID]; err != nil {
 			yield(nil, err)
 
 			return
 		}
 
-		for _, info := range f.pipelines[projectID] {
-			if !yield(info, nil) {
+		for _, pipeline := range f.pipelines[projectID] {
+			if !yield(pipeline, nil) {
 				return
 			}
 		}
 	}
-}
-
-func (f *fakeReader) GetPipeline(_ any, pipeline int64, _ ...gitlab.RequestOptionFunc) (*gitlab.Pipeline, error) {
-	found, ok := f.details[pipeline]
-	if !ok {
-		return nil, gitlab.ErrNotFound
-	}
-
-	return found, nil
 }
 
 func (f *fakeReader) ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.BasicMergeRequest, error] {
@@ -174,10 +164,19 @@ func (f *fakeReader) ListReleases(pid any, _ *gitlab.ListReleasesOptions, _ ...g
 	}
 }
 
-func (f *fakeReader) LastPipelineOutcome(_ any, _ string, beforeID int64, _ ...gitlab.RequestOptionFunc) (gitlab.BuildStateValue, error) {
-	f.lookups = append(f.lookups, beforeID)
+func (f *fakeReader) LastPipelineOutcomes(_ any, ref string, beforeIDs []int64, _ ...gitlab.RequestOptionFunc) (map[int64]gitlab.BuildStateValue, error) {
+	f.lookupRefs = append(f.lookupRefs, ref)
+	f.lookups = append(f.lookups, beforeIDs...)
 
-	return f.previous[beforeID], nil
+	outcomes := map[int64]gitlab.BuildStateValue{}
+
+	for _, id := range beforeIDs {
+		if status, ok := f.previous[id]; ok {
+			outcomes[id] = status
+		}
+	}
+
+	return outcomes, nil
 }
 
 // recorder collects everything a pass hands to the achievement engine.
@@ -226,14 +225,11 @@ func oneProjectInstance() *fakeReader {
 				},
 			}},
 		},
-		pipelines: map[int64][]*gitlab.PipelineInfo{
-			1: {{ID: 500}},
-		},
-		details: map[int64]*gitlab.Pipeline{
-			500: {
+		pipelines: map[int64][]*gitlab.Pipeline{
+			1: {{
 				ID: 500, ProjectID: 1, Status: "success", CreatedAt: &createdAt,
 				User: &gitlab.BasicUser{ID: 10, Username: "alice"},
-			},
+			}},
 		},
 	}
 }
