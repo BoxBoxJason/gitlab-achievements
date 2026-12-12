@@ -41,7 +41,7 @@ type dayTotals struct {
 }
 
 // value returns the total for criteriaKey.
-func (t dayTotals) value(criteriaKey string) int64 {
+func (t *dayTotals) value(criteriaKey string) int64 {
 	switch criteriaKey {
 	case catalog.CriteriaActiveDays:
 		return t.active
@@ -74,10 +74,10 @@ func clockWindowOf(occurredAt time.Time) clockWindow {
 
 // recordActivityDay marks the day occurredAt falls on as active for the
 // user, setting its night-owl and early-bird flags as needed. It reports
-// whether the stored day set changed. A zero occurredAt is ignored.
-func recordActivityDay(txn *gorm.DB, userID int64, occurredAt time.Time) (bool, error) {
+// what changed in the stored day set. A zero occurredAt is ignored.
+func recordActivityDay(txn *gorm.DB, userID int64, occurredAt time.Time) (dayChange, error) {
 	if occurredAt.IsZero() {
-		return false, nil
+		return dayChange{}, nil
 	}
 
 	date := occurredAt.Format(dayLayout)
@@ -93,22 +93,27 @@ func recordActivityDay(txn *gorm.DB, userID int64, occurredAt time.Time) (bool, 
 
 		err = txn.Create(&day).Error
 		if err != nil {
-			return false, fmt.Errorf("failed to record activity on %s for user %d: %w", date, userID, err)
+			return dayChange{}, fmt.Errorf("failed to record activity on %s for user %d: %w", date, userID, err)
 		}
 
-		return true, nil
+		return dayChange{added: true, nightOwl: window.nightOwl, earlyBird: window.earlyBird}, nil
 	case err != nil:
-		return false, fmt.Errorf("failed to load activity on %s for user %d: %w", date, userID, err)
+		return dayChange{}, fmt.Errorf("failed to load activity on %s for user %d: %w", date, userID, err)
 	default:
 		return latchClockWindow(txn, &day, window)
 	}
 }
 
 // latchClockWindow sets whichever of the window's flags the day is missing,
-// reporting whether it changed anything.
-func latchClockWindow(txn *gorm.DB, day *db.ActivityDay, window clockWindow) (bool, error) {
-	if (!window.nightOwl || day.NightOwl) && (!window.earlyBird || day.EarlyBird) {
-		return false, nil
+// reporting which it set.
+func latchClockWindow(txn *gorm.DB, day *db.ActivityDay, window clockWindow) (dayChange, error) {
+	change := dayChange{
+		nightOwl:  window.nightOwl && !day.NightOwl,
+		earlyBird: window.earlyBird && !day.EarlyBird,
+	}
+
+	if !change.changed() {
+		return change, nil
 	}
 
 	day.NightOwl = day.NightOwl || window.nightOwl
@@ -116,14 +121,14 @@ func latchClockWindow(txn *gorm.DB, day *db.ActivityDay, window clockWindow) (bo
 
 	err := txn.Model(day).Updates(map[string]any{"night_owl": day.NightOwl, "early_bird": day.EarlyBird}).Error
 	if err != nil {
-		return false, fmt.Errorf("failed to update activity on %s for user %d: %w", day.Date, day.UserID, err)
+		return dayChange{}, fmt.Errorf("failed to update activity on %s for user %d: %w", day.Date, day.UserID, err)
 	}
 
-	return true, nil
+	return change, nil
 }
 
-// computeDayTotals reduces a user's activity-day set to the values of the
-// day-derived criteria. The streak is the longest run of consecutive days.
+// computeDayTotals reduces a user's whole activity-day set to the values of
+// the day-derived criteria. The streak is the longest run of consecutive days.
 func computeDayTotals(txn *gorm.DB, userID int64) (dayTotals, error) {
 	var days []db.ActivityDay
 
