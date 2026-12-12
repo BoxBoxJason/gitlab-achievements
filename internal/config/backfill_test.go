@@ -23,6 +23,10 @@ func TestValidate_AppliesBackfillDefaults(t *testing.T) {
 		t.Errorf("expected default backfill rate %v, got %v", DefaultBackfillRate, cfg.BackfillRate)
 	}
 
+	if cfg.BackfillConcurrency != DefaultBackfillConcurrency {
+		t.Errorf("expected default backfill concurrency %d, got %d", DefaultBackfillConcurrency, cfg.BackfillConcurrency)
+	}
+
 	if cfg.HookRate != DefaultHookRate {
 		t.Errorf("expected default hook rate %v, got %v", DefaultHookRate, cfg.HookRate)
 	}
@@ -94,6 +98,22 @@ func TestValidate_BackfillRateMustBePositive(t *testing.T) {
 
 	if !strings.Contains(err.Error(), "backfill-rate must be greater than 0") {
 		t.Errorf("expected error to mention the rate, got: %v", err)
+	}
+}
+
+func TestValidate_BackfillConcurrencyMustBePositive(t *testing.T) {
+	t.Parallel()
+
+	cfg := validConfig()
+	cfg.BackfillConcurrency = -2
+
+	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("expected an error for a concurrency below 1, got nil")
+	}
+
+	if !strings.Contains(err.Error(), "backfill-concurrency must be at least 1") {
+		t.Errorf("expected error to mention the concurrency, got: %v", err)
 	}
 }
 

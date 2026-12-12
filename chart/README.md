@@ -38,6 +38,7 @@ Event-driven achievement awarder for self-hosted GitLab instances
 | config.api.oauthClientIdRef | object | `{}` | `{name, key}` of a Secret holding the OAuth client ID; wins over `oauthClientId`. |
 | config.api.returnOrigins | list | `[]` | Origins besides `publicUrl` a login may send the browser back to, e.g. a page of your own on another host. |
 | config.api.sessionLifetime | string | `"168h"` | How long a browser stays signed in. Sessions renew their GitLab token as it runs out, so this is how often people log in again. |
+| config.backfill.concurrency | int | `4` | Projects the historical walk reads at once, all within `rate`. |
 | config.backfill.mode | string | `"auto"` | Cold-start history walk: auto, off or force. Use off when running it as the separate `backfillJob` rather than in the serving pod. |
 | config.backfill.rate | int | `5` | Requests per second the historical walk may issue. It also caps the reconciliation sync, as both are instance-wide read sweeps. |
 | config.backfill.since | string | `""` | How far back history is walked: a date (2024-01-01) or a duration (720h). Empty walks everything. |

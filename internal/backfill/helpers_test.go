@@ -5,6 +5,7 @@ import (
 	"iter"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -52,6 +53,8 @@ type fakeReader struct {
 	pipelines map[int64][]*gitlab.Pipeline
 	events    map[int64][]*gitlab.ProjectEvent
 	projects  []*gitlab.Project
+	// mu guards the recorded requests, which concurrent walks write.
+	mu sync.Mutex
 }
 
 func (f *fakeReader) ListProjects(opt *gitlab.ListProjectsOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Project, error] {
@@ -79,6 +82,9 @@ func (f *fakeReader) ListProjects(opt *gitlab.ListProjectsOptions, _ ...gitlab.R
 func (f *fakeReader) ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVisibleEventsOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ProjectEvent, error] {
 	projectID := asInt64(pid)
 
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
 	if f.eventsOpt == nil {
 		f.eventsOpt = map[int64]gitlab.ListProjectVisibleEventsOptions{}
 	}
@@ -101,6 +107,9 @@ func (f *fakeReader) ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVi
 }
 
 func (f *fakeReader) ListProjectPipelinesWithUser(fullPath string, projectID int64, filter *gitlabclient.PipelineFilter, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error] {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
 	if f.pipelinesFilter == nil {
 		f.pipelinesFilter = map[int64]gitlabclient.PipelineFilter{}
 		f.pipelinesPath = map[int64]string{}
@@ -126,6 +135,9 @@ func (f *fakeReader) ListProjectPipelinesWithUser(fullPath string, projectID int
 
 func (f *fakeReader) ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, _ ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.BasicMergeRequest, error] {
 	projectID := asInt64(pid)
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
 
 	if f.mergedOpt == nil {
 		f.mergedOpt = map[int64]gitlab.ListProjectMergeRequestsOptions{}
@@ -158,9 +170,13 @@ func (f *fakeReader) ListReleases(pid any, _ *gitlab.ListReleasesOptions, _ ...g
 type recorder struct {
 	err    error
 	events []activity.Event
+	mu     sync.Mutex
 }
 
 func (r *recorder) Process(_ context.Context, event *activity.Event) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	if r.err != nil {
 		return r.err
 	}

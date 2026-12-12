@@ -189,6 +189,10 @@ func (c *Config) validateBackfill() []error {
 		errs = append(errs, fmt.Errorf("backfill-rate must be greater than 0, got %v", c.BackfillRate))
 	}
 
+	if c.BackfillConcurrency < 1 {
+		errs = append(errs, fmt.Errorf("backfill-concurrency must be at least 1, got %d", c.BackfillConcurrency))
+	}
+
 	return errs
 }
 

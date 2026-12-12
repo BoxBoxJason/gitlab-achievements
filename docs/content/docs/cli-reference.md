@@ -31,6 +31,7 @@ Flags:
       --api-auth string                   What the read API requires of callers (none, gitlab); gitlab verifies a GitLab token on every request (default "none")
       --api-auth-cache-ttl duration       How long a verified GitLab credential is trusted before asking GitLab again (also how long a revoked token keeps working); 0 disables (default 1m0s)
       --backfill string                   Whether the server walks the instance's history itself (auto, off, force) (default "auto")
+      --backfill-concurrency int          Projects the historical backfill walks at once, all within --backfill-rate (default 4)
       --backfill-rate float               Requests per second the historical backfill is allowed to issue (default 5)
       --backfill-since string             How far back the historical backfill reaches, as a date (2006-01-02) or duration (720h); empty walks everything
       --database-dsn string               Database connection string (postgres://, sqlite://, mysql://, or sqlserver://); defaults to "sqlite:///var/lib/gitlab-achievements/data.db"

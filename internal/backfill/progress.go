@@ -45,48 +45,51 @@ const (
 // db.SyncState row. Resuming mid-project re-reads at most one day of events
 // and re-lists the pipelines already seen.
 type progress struct {
-	// EventsCursor is the date of the last event processed for
-	// CurrentProjectID, in cursorDateLayout format.
+	// InFlight holds the cursors of the projects started but not finished,
+	// by project ID.
+	InFlight map[int64]projectCursor `json:"in_flight,omitempty"`
+	// EventsCursor, Phase, CurrentProjectID and LastPipelineID are the one
+	// in-flight project of progress saved by earlier versions.
+	EventsCursor string `json:"events_cursor,omitempty"`
+	Phase        phase  `json:"phase,omitempty"`
+	// Done lists the projects above LastProjectID already finished.
+	Done []int64 `json:"done,omitempty"`
+	// LastProjectID is the ID up to which every project is finished.
+	LastProjectID    int64 `json:"last_project_id,omitempty"`
+	CurrentProjectID int64 `json:"current_project_id,omitempty"`
+	LastPipelineID   int64 `json:"last_pipeline_id,omitempty"`
+}
+
+// projectCursor is where an in-flight project's walk stands.
+type projectCursor struct {
+	// EventsCursor is the date of the last event processed, in
+	// cursorDateLayout format.
 	EventsCursor string `json:"events_cursor,omitempty"`
 	// Phase is which per-project pull was in flight.
 	Phase phase `json:"phase,omitempty"`
-	// LastProjectID is the highest project ID walked to completion.
-	LastProjectID int64 `json:"last_project_id,omitempty"`
-	// CurrentProjectID is the project that was in flight, or 0 when the
-	// walk stopped cleanly between projects.
-	CurrentProjectID int64 `json:"current_project_id,omitempty"`
-	// LastPipelineID is the highest pipeline ID processed for
-	// CurrentProjectID.
+	// LastPipelineID is the highest pipeline ID processed.
 	LastPipelineID int64 `json:"last_pipeline_id,omitempty"`
 }
 
-// startProject resets the per-project cursors, unless projectID is the
-// project the previous run was interrupted in.
-func (p *progress) startProject(projectID int64) {
-	if p.CurrentProjectID == projectID {
+// upgrade moves the in-flight project of progress saved by earlier
+// versions into InFlight.
+func (p *progress) upgrade() {
+	if p.CurrentProjectID == 0 {
 		return
 	}
 
-	p.CurrentProjectID = projectID
-	p.Phase = phaseEvents
-	p.EventsCursor = ""
-	p.LastPipelineID = 0
+	if p.InFlight == nil {
+		p.InFlight = map[int64]projectCursor{}
+	}
+
+	p.InFlight[p.CurrentProjectID] = projectCursor{EventsCursor: p.EventsCursor, Phase: p.Phase, LastPipelineID: p.LastPipelineID}
+	p.CurrentProjectID, p.EventsCursor, p.Phase, p.LastPipelineID = 0, "", "", 0
 }
 
-// finishProject marks projectID fully walked and clears the per-project
-// cursors.
-func (p *progress) finishProject(projectID int64) {
-	p.LastProjectID = projectID
-	p.CurrentProjectID = 0
-	p.Phase = ""
-	p.EventsCursor = ""
-	p.LastPipelineID = 0
-}
-
-// eventsFloor returns the earliest date the current project's event walk
-// still needs to cover. A zero time means no lower bound.
-func (p *progress) eventsFloor(since time.Time) time.Time {
-	cursor, err := time.Parse(cursorDateLayout, p.EventsCursor)
+// eventsFloor returns the earliest date the project's event walk still
+// needs to cover. A zero time means no lower bound.
+func (c *projectCursor) eventsFloor(since time.Time) time.Time {
+	cursor, err := time.Parse(cursorDateLayout, c.EventsCursor)
 	if err != nil {
 		return since
 	}
@@ -140,11 +143,13 @@ func loadProgress(conn *gorm.DB) (progress, error) {
 		return progress{}, fmt.Errorf("stored backfill progress %q is not valid JSON: %w", value, err)
 	}
 
+	saved.upgrade()
+
 	return saved, nil
 }
 
 // saveProgress persists the cursor a resumed run picks up from.
-func saveProgress(conn *gorm.DB, saved progress) error {
+func saveProgress(conn *gorm.DB, saved *progress) error {
 	encoded, err := json.Marshal(saved)
 	if err != nil {
 		return fmt.Errorf("failed to encode backfill progress: %w", err)
