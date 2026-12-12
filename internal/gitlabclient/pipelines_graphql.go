@@ -81,17 +81,20 @@ type pipelineUser struct {
 
 // ListProjectPipelinesWithUser iterates the pipelines of the project at
 // fullPath, newest first, with their triggering user, through GraphQL.
-// Each pipeline's ProjectID is set to projectID. A project the token
-// cannot see yields an error matching gitlab.ErrNotFound.
+// Each pipeline's ProjectID is set to projectID. A project no longer at
+// fullPath is looked up again by projectID. A project the token cannot see
+// yields an error matching gitlab.ErrNotFound.
 func (c *ReadClient) ListProjectPipelinesWithUser(fullPath string, projectID int64, filter *PipelineFilter, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error] {
 	return func(yield func(*gitlab.Pipeline, error) bool) {
-		variables := map[string]any{"fullPath": fullPath, "first": maxPerPage}
+		path := fullPath
+
+		variables := map[string]any{"fullPath": path, "first": maxPerPage}
 		if filter != nil && filter.UpdatedAfter != nil {
 			variables["updatedAfter"] = filter.UpdatedAfter.UTC().Format(time.RFC3339)
 		}
 
 		for {
-			connection, err := c.pipelinesPage(fullPath, variables, options)
+			connection, err := c.relocatingPage(projectID, &path, variables, options)
 			if err != nil {
 				yield(nil, err)
 
@@ -112,6 +115,49 @@ func (c *ReadClient) ListProjectPipelinesWithUser(fullPath string, projectID int
 			variables["after"] = connection.PageInfo.EndCursor
 		}
 	}
+}
+
+// relocatingPage fetches one page of projectPipelinesQuery at *path. When
+// the project is not found there, it is looked up by projectID and the page
+// fetched again at its current path, which is stored in *path.
+func (c *ReadClient) relocatingPage(projectID int64, path *string, variables map[string]any, options []gitlab.RequestOptionFunc) (*pipelineConnection, error) {
+	connection, err := c.pipelinesPage(*path, variables, options)
+	if err == nil {
+		return connection, nil
+	}
+
+	if !IsNotFound(err) {
+		return nil, err
+	}
+
+	moved, lookupErr := c.movedProjectPath(projectID, *path, options)
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
+
+	if moved == "" {
+		return nil, err
+	}
+
+	*path = moved
+	variables["fullPath"] = moved
+
+	return c.pipelinesPage(moved, variables, options)
+}
+
+// movedProjectPath returns the current path of the project with projectID,
+// or an empty string when it still lives at fullPath.
+func (c *ReadClient) movedProjectPath(projectID int64, fullPath string, options []gitlab.RequestOptionFunc) (string, error) {
+	project, err := c.GetProject(projectID, nil, options...)
+	if err != nil {
+		return "", err
+	}
+
+	if project.PathWithNamespace == fullPath {
+		return "", nil
+	}
+
+	return project.PathWithNamespace, nil
 }
 
 // pipelinesPage fetches one page of projectPipelinesQuery.

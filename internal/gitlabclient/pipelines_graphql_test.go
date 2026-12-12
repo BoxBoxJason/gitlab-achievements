@@ -2,6 +2,7 @@ package gitlabclient
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,13 +18,20 @@ type graphQLRequest struct {
 }
 
 // graphQLServer answers the n-th GraphQL request with pages[n], recording
-// every request.
+// every request. REST requests are answered with a 404.
 func graphQLServer(t *testing.T, pages []string, requests *[]graphQLRequest) *ReadClient {
 	t.Helper()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/graphql" {
-			t.Errorf("expected a GraphQL request, got %s", r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+
+			if _, err := w.Write([]byte(`{"message": "404 Project Not Found"}`)); err != nil {
+				t.Error(err)
+			}
+
+			return
 		}
 
 		var request graphQLRequest
@@ -159,6 +167,61 @@ func TestListProjectPipelinesWithUser_ReportsAnInvisibleProjectAsNotFound(t *tes
 		if !IsNotFound(err) {
 			t.Errorf("expected a not-found error, got: %v", err)
 		}
+	}
+}
+
+func TestListProjectPipelinesWithUser_FollowsAProjectMovedSinceItWasListed(t *testing.T) {
+	t.Parallel()
+
+	var paths []string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Path == "/api/v4/projects/1" {
+			if _, err := w.Write([]byte(`{"id": 1, "path_with_namespace": "team/renamed"}`)); err != nil {
+				t.Error(err)
+			}
+
+			return
+		}
+
+		var request graphQLRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("failed to decode request: %v", err)
+		}
+
+		path := request.Variables["fullPath"]
+		paths = append(paths, fmt.Sprint(path))
+
+		body := `{"data": {"project": null}}`
+		if path == "team/renamed" {
+			body = lastPipelinesPage
+		}
+
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewReadClient(server.URL, "token")
+	if err != nil {
+		t.Fatalf("failed to build client: %v", err)
+	}
+
+	count := 0
+
+	for _, err := range client.ListProjectPipelinesWithUser("team/app", 1, nil) {
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		count++
+	}
+
+	if count != 2 || len(paths) != 2 || paths[1] != "team/renamed" {
+		t.Errorf("expected the pipelines at the project's new path, got %d pipelines from %v", count, paths)
 	}
 }
 
