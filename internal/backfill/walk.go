@@ -89,7 +89,9 @@ func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) erro
 
 	outcomes := map[string]gitlab.BuildStateValue{}
 
-	for _, pipeline := range pipelines {
+	for i := range pipelines {
+		pipeline := pipelines[i].restPipeline(projectID)
+
 		previous := outcomes[pipeline.Ref]
 		recordOutcome(outcomes, pipeline)
 
@@ -114,9 +116,9 @@ func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) erro
 	return nil
 }
 
-// listPipelines returns the project's pipelines created since the floor,
-// oldest first.
-func (r *runner) listPipelines(ctx context.Context, projectID int64) ([]*gitlab.Pipeline, error) {
+// listPipelines returns summaries of the project's pipelines created since
+// the floor, oldest first.
+func (r *runner) listPipelines(ctx context.Context, projectID int64) ([]pipelineSummary, error) {
 	filter := &gitlabclient.PipelineFilter{}
 
 	// Created since the floor implies updated since it.
@@ -124,7 +126,9 @@ func (r *runner) listPipelines(ctx context.Context, projectID int64) ([]*gitlab.
 		filter.UpdatedAfter = &r.opts.Since
 	}
 
-	var pipelines []*gitlab.Pipeline
+	builder := &summaryBuilder{strings: map[string]string{}, users: map[int64]*gitlab.BasicUser{}}
+
+	var pipelines []pipelineSummary
 
 	for pipeline, err := range r.read.ListProjectPipelinesWithUser(r.projectPath, projectID, filter, gitlab.WithContext(ctx)) {
 		if err != nil {
@@ -135,10 +139,10 @@ func (r *runner) listPipelines(ctx context.Context, projectID int64) ([]*gitlab.
 			continue
 		}
 
-		pipelines = append(pipelines, pipeline)
+		pipelines = append(pipelines, builder.summarize(pipeline))
 	}
 
-	slices.SortFunc(pipelines, func(a, b *gitlab.Pipeline) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(pipelines, func(a, b pipelineSummary) int { return cmp.Compare(a.id, b.id) })
 
 	return pipelines, nil
 }

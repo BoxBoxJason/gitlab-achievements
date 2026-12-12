@@ -117,7 +117,9 @@ func TestLastPipelineOutcomes_GivesUpAfterTheScanBound(t *testing.T) {
 	body.WriteString(`[{"id": 100, "ref": "main", "status": "success"}`)
 
 	for id := 99; id > 99-previousPipelineScan; id-- {
-		body.WriteString(`, {"id": ` + strconv.Itoa(id) + `, "ref": "main", "status": "skipped"}`)
+		body.WriteString(`, {"id": `)
+		body.WriteString(strconv.Itoa(id))
+		body.WriteString(`, "ref": "main", "status": "skipped"}`)
 	}
 
 	body.WriteString(`, {"id": 1, "ref": "main", "status": "failed"}]`)
