@@ -161,7 +161,7 @@ func executeBackfill(
 		Since:   since,
 		Until:   until,
 		Force:   force,
-		Commits: eventsapi.NewCounter(writeClient, readClient),
+		Commits: eventsapi.NewCounter(writeClient, readClient, eventsapi.WithCommitGraph(readClient)),
 		Actors:  achievements,
 	})
 	if err != nil {
