@@ -12,7 +12,7 @@ func TestMaxHeap_PopsInDescendingOrder(t *testing.T) {
 	random := rand.New(rand.NewPCG(5, 6))
 	heap := newMaxHeap(func(n int) int64 { return int64(n) })
 
-	var pushed []int
+	pushed := make([]int, 0, 500)
 
 	for range 500 {
 		n := random.IntN(100)
