@@ -106,7 +106,7 @@ func TestLastPipelineOutcomes_AnswersEveryPipelineFromOneListing(t *testing.T) {
 	}
 }
 
-func TestLastPipelineOutcomes_GivesUpAfterTheScanBound(t *testing.T) {
+func TestLastPipelineOutcomes_LooksPastUnfinishedPipelines(t *testing.T) {
 	t.Parallel()
 
 	var (
@@ -116,7 +116,7 @@ func TestLastPipelineOutcomes_GivesUpAfterTheScanBound(t *testing.T) {
 
 	body.WriteString(`[{"id": 100, "ref": "main", "status": "success"}`)
 
-	for id := 99; id > 99-previousPipelineScan; id-- {
+	for id := 99; id > 1; id-- {
 		body.WriteString(`, {"id": `)
 		body.WriteString(strconv.Itoa(id))
 		body.WriteString(`, "ref": "main", "status": "skipped"}`)
@@ -131,8 +131,8 @@ func TestLastPipelineOutcomes_GivesUpAfterTheScanBound(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if len(got) != 0 {
-		t.Errorf("expected no outcome past %d unfinished pipelines, got %v", previousPipelineScan, got)
+	if got[100] != gitlab.Failed {
+		t.Errorf("expected the failure behind the skipped pipelines, got %v", got)
 	}
 }
 

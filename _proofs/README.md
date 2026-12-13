@@ -67,7 +67,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | REC-4 | A skipped project phase is retried from where it stopped. |
 | BACK-1, 2 | The resume watermark skips only finished projects and never regresses. |
 | BACK-3, 4 | Events are counted exactly from `BACKFILL_SINCE` on. |
-| PIPE-1, 2 | The resumed history scan is exact; both lookups agree within 50 pipelines. |
+| PIPE-1, 2, 3 | The resumed history scan is exact; backfill and lookup agree over the same history. |
 | LEASE-1, 2, 4 | Only expired claims are taken; holders are exclusive if they stop by expiry; loss is noticed a TTL after renewal. |
 | DB-CASCADE-1, 2 | Removing a definition removes its awards and no others, on every database. |
 | AWARD-1, 2, 3, 4 | A successful pass leaves GitLab holding each top tier once, without overwriting concurrent writes. |

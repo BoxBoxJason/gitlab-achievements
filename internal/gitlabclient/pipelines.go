@@ -15,17 +15,13 @@ func (c *ReadClient) ListProjectPipelines(pid any, opt *gitlab.ListProjectPipeli
 	})
 }
 
-// previousPipelineScan bounds how many older pipelines on a ref
-// LastPipelineOutcome looks through.
-const previousPipelineScan = 50
-
 // previousPipelinePage is the page size LastPipelineOutcome requests.
 const previousPipelinePage = 20
 
 // LastPipelineOutcome reports how the most recent finished pipeline on ref
 // before beforeID ended: gitlab.Success or gitlab.Failed. Canceled, skipped
-// and running pipelines are skipped. It reports an empty status when none is
-// found within previousPipelineScan pipelines.
+// and running pipelines are skipped. It reports an empty status when the ref
+// has no finished pipeline before it.
 func (c *ReadClient) LastPipelineOutcome(pid any, ref string, beforeID int64, options ...gitlab.RequestOptionFunc) (gitlab.BuildStateValue, error) {
 	outcomes, err := c.LastPipelineOutcomes(pid, ref, []int64{beforeID}, options...)
 	if err != nil {
@@ -39,7 +35,7 @@ func (c *ReadClient) LastPipelineOutcome(pid any, ref string, beforeID int64, op
 // same ref, answered from one newest-first listing of the ref. IDs without
 // a finished predecessor are absent from the result.
 //
-// Proof: PIPE-1 in _proofs/Proofs/Sync/PipelineHistory.lean.
+// Proof: PIPE-1, PIPE-3 in _proofs/Proofs/Sync/PipelineHistory.lean.
 func (c *ReadClient) LastPipelineOutcomes(pid any, ref string, beforeIDs []int64, options ...gitlab.RequestOptionFunc) (map[int64]gitlab.BuildStateValue, error) {
 	outcomes := make(map[int64]gitlab.BuildStateValue, len(beforeIDs))
 	if len(beforeIDs) == 0 {
@@ -147,9 +143,9 @@ func (h *pipelineHistory) firstBelow(start int, beforeID int64) (int, error) {
 }
 
 // outcomeFrom returns the status of the first finished pipeline from start
-// on, looking at most previousPipelineScan pipelines ahead.
+// on, or an empty status when the listing has none.
 func (h *pipelineHistory) outcomeFrom(start int) (gitlab.BuildStateValue, error) {
-	for index := start; index < start+previousPipelineScan; index++ {
+	for index := start; ; index++ {
 		info, err := h.at(index)
 		if errors.Is(err, errListingEnded) {
 			return "", nil
@@ -164,6 +160,4 @@ func (h *pipelineHistory) outcomeFrom(start int) (gitlab.BuildStateValue, error)
 			return status, nil
 		}
 	}
-
-	return "", nil
 }

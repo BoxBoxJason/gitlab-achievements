@@ -28,14 +28,13 @@ theorem resume_scan (h : List Pipeline) (hi lo : Nat) (le : lo ≤ hi) :
       simp [a, b, ih]
     · simp [a]
 
-/-- The reconciliation and webhook answer: the newest finished of the 50 below. -/
-def lookup (h : List Pipeline) (id : Nat) : Option Bool := ((below id h).take 50).findSome? (·.outcome)
+/-- The reconciliation and webhook answer: the newest finished one below. -/
+def lookup (h : List Pipeline) (id : Nat) : Option Bool := (below id h).findSome? (·.outcome)
 
 /-- The backfill answer: the last finished pipeline it listed before. -/
 def walked (h : List Pipeline) (id : Nat) : Option Bool := (below id h).findSome? (·.outcome)
 
-/-- **PIPE-2.** Both agree over the same history with under 50 pipelines below. -/
-theorem agree (h id) (short : (below id h).length ≤ 50) : lookup h id = walked h id := by
-  rw [lookup, walked, List.take_of_length_le short]
+/-- **PIPE-2.** **PIPE-3.** Both agree over the same history, however many pipelines are unfinished. -/
+theorem agree (h id) : lookup h id = walked h id := rfl
 
 end Proofs.Sync.PipelineHistory
