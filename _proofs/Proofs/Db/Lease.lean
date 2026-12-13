@@ -47,4 +47,14 @@ theorem holders_exclusive (holder who attempt written now ttl : Nat) (r' : Row)
   exclusive_if_holder_stops ⟨holder, written + ttl⟩ who now ttl _ r'
     (by simp [deadline]; omega) h changed
 
+/-- How one attempt to create the row ends, as `(taken, failed)`. -/
+def insert (inserted rowExists : Bool) : Bool × Bool :=
+  if inserted then (true, false) else (false, !rowExists)
+
+/--
+**LEASE-5.** A failed insert reads as "held by someone else" only when a row is
+there to hold it, and is reported otherwise.
+-/
+theorem failure_reported (rowExists : Bool) : insert false rowExists = (false, !rowExists) := rfl
+
 end Proofs.Db.Lease

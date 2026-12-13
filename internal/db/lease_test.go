@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -271,5 +272,24 @@ func TestAcquireLease_HolderStopsByTheTimeItsClaimExpires(t *testing.T) {
 	// The margin absorbs scheduling delay, and is under a renewal interval.
 	if late := time.Since(lease.ExpiresAt); late > 100*time.Millisecond {
 		t.Errorf("expected the holder to stop by expiry, was %s late", late)
+	}
+}
+
+func TestAcquireLease_ReportsAFailingInsert(t *testing.T) {
+	t.Parallel()
+
+	conn := openMigratedTestDB(t)
+
+	err := conn.Exec("CREATE TRIGGER refuse BEFORE INSERT ON leases BEGIN SELECT RAISE(ABORT, 'disk full'); END").Error
+	if err != nil {
+		t.Fatalf("failed to block inserts: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+
+	_, _, err = db.AcquireLease(ctx, conn, "failing", db.LeaseOptions{Retry: 10 * time.Millisecond})
+	if err == nil || ctx.Err() != nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("expected the insert failure, got: %v", err)
 	}
 }

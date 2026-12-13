@@ -69,6 +69,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | BACK-3, 4 | Events are counted exactly from `BACKFILL_SINCE` on. |
 | PIPE-1, 2, 3, 4 | The resumed history scan is exact; backfill and lookup agree, with or without `BACKFILL_SINCE`. |
 | LEASE-1, 2, 3 | Only expired claims are taken, and each holder stops before its claim can be. |
+| LEASE-5 | A failing lease insert is reported, not waited out. |
 | DB-CASCADE-1, 2 | Removing a definition removes its awards and no others, on every database. |
 | AWARD-1, 2, 3, 4 | A successful pass leaves GitLab holding each top tier once, without overwriting concurrent writes. |
 | EXCL-1, 2 | Opt-out wins; opting out or back in leaves the row coherent. |
