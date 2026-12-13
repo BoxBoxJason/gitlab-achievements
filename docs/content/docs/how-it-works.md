@@ -57,7 +57,7 @@ The instance-admin requirement is not about achievements. It is what lets the ap
 
 ## Where state lives
 
-All of it goes in the app's own SQL database: achievement progress, award history, backfill cursors, reconciliation watermarks, the processed-event log. PostgreSQL, SQLite, MySQL/MariaDB and SQL Server all work, selected from the DSN scheme.
+All of it goes in the app's own SQL database: achievement progress, award history, backfill cursors, reconciliation watermarks, the processed-event log. PostgreSQL, SQLite and SQL Server all work, selected from the DSN scheme.
 
 Nothing is stored on the GitLab side except the achievements and the awards themselves. Your instance never does extra work to serve this app beyond normal API and webhook traffic, and the read API keeps answering while GitLab is down or rate-limiting, because no GitLab call sits on the data path.
 

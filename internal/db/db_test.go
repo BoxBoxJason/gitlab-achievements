@@ -43,7 +43,6 @@ func TestOpen_UnreachableInstances(t *testing.T) {
 		dsn  string
 	}{
 		{"postgres", "postgres://user:pass@localhost:1/nonexistent?connect_timeout=1"},
-		{"mysql", "mysql://user:pass@tcp(localhost:1)/nonexistent?timeout=1s"},
 		{"sqlserver", "sqlserver://user:pass@localhost:1?database=nonexistent&dial+timeout=1"},
 	}
 
@@ -75,8 +74,7 @@ func TestOpen_DSNErrorsOmitCredentials(t *testing.T) {
 
 	cases := map[string]string{
 		"libpq keyword form":         "host=db user=achievements password=s3cret dbname=achievements",
-		"native MySQL DSN":           "achievements:s3cret@tcp(db:3306)/achievements?parseTime=true",
-		"native DSN containing ://":  "achievements:s3cret@tcp(db:3306)/achievements?proxy=http://p",
+		"schemeless DSN with ://":    "achievements:s3cret@tcp(db:3306)/achievements?proxy=http://p",
 		"unsupported scheme with pw": "mongodb://achievements:s3cret@db/achievements",
 	}
 

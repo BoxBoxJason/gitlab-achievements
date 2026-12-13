@@ -82,15 +82,15 @@ func evaluateSets(txn *gorm.DB, userID int64, event *activity.Event) (int, error
 }
 
 // evaluateDays records the day of the activity and, when the day set
-// changed, recomputes the day-derived criteria. It returns how many tiers
+// changed, updates the day-derived criteria. It returns how many tiers
 // were newly awarded.
 func evaluateDays(txn *gorm.DB, userID int64, occurredAt time.Time) (int, error) {
-	changed, err := recordActivityDay(txn, userID, occurredAt)
-	if err != nil || !changed {
+	change, err := recordActivityDay(txn, userID, occurredAt)
+	if err != nil || !change.changed() {
 		return 0, err
 	}
 
-	totals, err := computeDayTotals(txn, userID)
+	update, err := updatedDayTotals(txn, userID, occurredAt.Format(dayLayout), change)
 	if err != nil {
 		return 0, err
 	}
@@ -98,9 +98,9 @@ func evaluateDays(txn *gorm.DB, userID int64, occurredAt time.Time) (int, error)
 	var awarded int
 
 	for _, criteriaKey := range dayCriteria {
-		value := totals.value(criteriaKey)
+		value := update.totals.value(criteriaKey)
 
-		err = setCounter(txn, userID, criteriaKey, value)
+		err = storeDayCounter(txn, userID, criteriaKey, value, update.stored)
 		if err != nil {
 			return 0, err
 		}
