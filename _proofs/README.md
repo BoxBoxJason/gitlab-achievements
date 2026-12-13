@@ -63,6 +63,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | QUEUE-1, 2 | The queue loses nothing, including activity accepted while it shuts down. |
 | REC-1, 2 | A pass reaches back over the look-back and the last success; on-time passes overlap. |
 | REC-3, 5 | A fatal failure holds the watermark; in UTC the `after` date covers the window. |
+| REC-4 | A skipped project phase is retried from where it stopped. |
 | BACK-1, 2, 3 | The resume watermark skips only finished projects, never regresses; all since `BACKFILL_SINCE` is walked. |
 | PIPE-1, 2 | The resumed history scan is exact; both lookups agree within 50 pipelines. |
 | LEASE-1, 2, 4 | Only expired claims are taken; holders are exclusive if they stop by expiry; loss is noticed a TTL after renewal. |

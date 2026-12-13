@@ -18,7 +18,6 @@ import (
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
-	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
@@ -86,6 +85,8 @@ type Report struct {
 //
 // The window starts at the earlier of Options.Lookback before now and the
 // last successful pass. The watermark only advances when the pass succeeds.
+// A project phase that cannot be read is retried by later passes from where
+// it left off.
 func Run(ctx context.Context, read activityReader, conn *gorm.DB, processor activity.Processor, opts Options) (*Report, error) {
 	startedAt := opts.now()
 
@@ -94,7 +95,15 @@ func Run(ctx context.Context, read activityReader, conn *gorm.DB, processor acti
 		return nil, err
 	}
 
+	owed, err := loadUnread(conn)
+	if err != nil {
+		return nil, err
+	}
+
 	run := &runner{
+		conn:      conn,
+		unread:    owed,
+		visited:   map[int64]bool{},
 		read:      read,
 		processor: processor,
 		commits:   opts.Commits,
@@ -125,12 +134,17 @@ type runner struct {
 	// projectPath is the path of the project being walked, which wiki page
 	// keys use.
 	projectPath string
-	since       time.Time
-	report      Report
+	conn        *gorm.DB
+	// unread holds the project phases earlier passes could not read.
+	unread map[unreadKey]unread
+	// visited marks the projects this pass has walked.
+	visited map[int64]bool
+	since   time.Time
+	report  Report
 }
 
 // walkProjects visits every group-owned project with activity since the
-// window opened.
+// window opened, then those still holding unread phases.
 func (r *runner) walkProjects(ctx context.Context) error {
 	opt := &gitlab.ListProjectsOptions{
 		ListOptions: gitlab.ListOptions{
@@ -151,6 +165,11 @@ func (r *runner) walkProjects(ctx context.Context) error {
 		if !gitlabclient.ProjectOwnedByGroup(project) {
 			r.report.ProjectsSkipped++
 
+			err = r.forgetProject(project.ID)
+			if err != nil {
+				return err
+			}
+
 			continue
 		}
 
@@ -162,53 +181,7 @@ func (r *runner) walkProjects(ctx context.Context) error {
 		}
 	}
 
-	return nil
-}
-
-// walkProject re-reads one project's recent events, pipelines, merges and
-// releases. Projects that cannot be read are skipped.
-func (r *runner) walkProject(ctx context.Context, projectID int64) error {
-	err := r.walkProjectEvents(ctx, projectID)
-	if err != nil {
-		return r.handleProjectError(projectID, "events", err)
-	}
-
-	err = r.walkProjectPipelines(ctx, projectID)
-	if err != nil {
-		return r.handleProjectError(projectID, "pipelines", err)
-	}
-
-	err = r.walkProjectMergeRequests(ctx, projectID)
-	if err != nil {
-		return r.handleProjectError(projectID, "merge_requests", err)
-	}
-
-	err = r.walkProjectReleases(ctx, projectID)
-	if err != nil {
-		return r.handleProjectError(projectID, "releases", err)
-	}
-
-	r.report.Projects++
-
-	return nil
-}
-
-// handleProjectError skips the project on a not-found or permission error,
-// and returns any other error.
-func (r *runner) handleProjectError(projectID int64, phase string, err error) error {
-	if !gitlabclient.IsNotFound(err) && !gitlabclient.IsPermissionError(err) {
-		return err
-	}
-
-	zap.L().Warn("skipping project this app cannot read",
-		zap.Int64("project_id", projectID),
-		zap.String("phase", phase),
-		zap.Error(err),
-	)
-
-	r.report.ProjectsSkipped++
-
-	return nil
+	return r.walkUnread(ctx)
 }
 
 // process hands normalized activity to the processor.

@@ -53,7 +53,7 @@ Unlike the server and `backfill`, this subcommand does not bootstrap, so it crea
 
 ## Watching it
 
-A pass records a watermark only on success, and the next pass widens its window to reach back to it, so a run that failed or never happened is made up rather than leaving a hole. A pass with ground to make up logs at `warn` with a `gap` field.
+A pass records a watermark only on success, and the next pass widens its window to reach back to it, so a run that failed or never happened is made up rather than leaving a hole. A project the read token cannot read does not hold the watermark back: the part that failed is recorded, and later passes retry it from where it stopped. A pass with ground to make up logs at `warn` with a `gap` field.
 
 The number to watch is `activity_counted` in the completion log. In a healthy deployment it stays at zero pass after pass. A persistently non-zero value means deliveries are being lost for a reason worth finding rather than papering over.
 
