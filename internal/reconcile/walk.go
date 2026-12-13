@@ -18,9 +18,9 @@ import (
 // day-granular after filter is set a day early, and dated events before
 // the window are skipped.
 //
-// Proof: REC-5 in _proofs/Proofs/Sync/Reconcile.lean.
+// Proof: REC-5, REC-6 in _proofs/Proofs/Sync/Reconcile.lean.
 func (r *runner) walkProjectEvents(ctx context.Context, projectID int64, since time.Time) error {
-	after := gitlab.ISOTime(since.AddDate(0, 0, -1))
+	after := gitlab.ISOTime(since.UTC().AddDate(0, 0, -1))
 
 	opt := &gitlab.ListProjectVisibleEventsOptions{
 		ListOptions: gitlab.ListOptions{

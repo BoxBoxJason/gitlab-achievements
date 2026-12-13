@@ -78,10 +78,16 @@ def date (instant offset : Int) : Int := (instant + offset) / 86400
 
 /--
 **REC-5.** `after = date(since) - 1`, strictly after which GitLab returns, covers
-every event of the window when the app formats `since` in UTC. Assumes GitLab
-evaluates `after` on UTC dates.
+every event of the window. Assumes GitLab evaluates `after` on UTC dates.
 -/
 theorem after_covers_utc (s e : Int) (h : s ≤ e) : date s 0 - 1 < date e 0 := by
   unfold date; omega
+
+/-- The date the app sends: `since.UTC()`, whatever offset `since` carries. -/
+def requested (instant _serverOffset : Int) : Int := date instant 0 - 1
+
+/-- **REC-6.** The filter covers the window in any server time zone. -/
+theorem after_covers_any_zone (s e offset : Int) (h : s ≤ e) : requested s offset < date e 0 :=
+  after_covers_utc s e h
 
 end Proofs.Sync.Reconcile
