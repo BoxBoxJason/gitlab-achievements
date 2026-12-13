@@ -164,9 +164,27 @@ func Migrate(conn *gorm.DB) error {
 		return fmt.Errorf("failed to migrate database schema: %w", err)
 	}
 
+	err = deleteOrphanAwards(conn)
+	if err != nil {
+		return err
+	}
+
 	err = normalizeAwardTimes(conn)
 	if err != nil {
 		return err
+	}
+
+	return nil
+}
+
+// deleteOrphanAwards deletes awards whose achievement definition no longer
+// exists, which SQLite keeps as it does not enforce foreign keys here.
+func deleteOrphanAwards(conn *gorm.DB) error {
+	definitions := conn.Model(&AchievementDefinition{}).Select("id")
+
+	err := conn.Where("achievement_definition_id NOT IN (?)", definitions).Delete(&Award{}).Error
+	if err != nil {
+		return fmt.Errorf("failed to delete awards of removed achievements: %w", err)
 	}
 
 	return nil

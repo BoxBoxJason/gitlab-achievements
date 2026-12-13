@@ -66,3 +66,33 @@ func TestMigrate_NormalizesSQLiteAwardTimesToUTC(t *testing.T) {
 		t.Errorf("expected the 18:41 UTC award outside a window from 19:00 UTC, got %d inside", inWindow)
 	}
 }
+
+func TestMigrate_DeletesAwardsOfRemovedDefinitions(t *testing.T) {
+	t.Parallel()
+
+	conn := openMigratedTestDB(t)
+
+	user := db.User{Username: "alice", GitLabUserID: 42}
+
+	err := conn.Create(&user).Error
+	if err != nil {
+		t.Fatalf("failed to seed user: %v", err)
+	}
+
+	err = conn.Create(&db.Award{UserID: user.ID, AchievementDefinitionID: 999, AwardedAt: time.Now().UTC()}).Error
+	if err != nil {
+		t.Fatalf("failed to seed an orphan award: %v", err)
+	}
+
+	err = db.Migrate(conn)
+	if err != nil {
+		t.Fatalf("failed to migrate: %v", err)
+	}
+
+	var awards int64
+
+	err = conn.Model(&db.Award{}).Count(&awards).Error
+	if err != nil || awards != 0 {
+		t.Errorf("expected the orphan award deleted, got %d (%v)", awards, err)
+	}
+}
