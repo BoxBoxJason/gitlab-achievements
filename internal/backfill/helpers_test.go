@@ -38,6 +38,7 @@ func userProject(id int64) *gitlab.Project {
 // asked for, so tests can assert on the request shape (resume cursors,
 // look-back filters) as well as on the activity produced.
 type fakeReader struct {
+	previous        map[int64]gitlab.BuildStateValue
 	projectsOpt     gitlab.ListProjectsOptions
 	projectsErr     error
 	eventsOpt       map[int64]gitlab.ListProjectVisibleEventsOptions
@@ -201,6 +202,20 @@ func statusErr(code int) error {
 
 // oneProjectInstance is a minimal instance: one project with one push and
 // one successful pipeline.
+// LastPipelineOutcomes answers from previous, keyed by the pipeline asked
+// about.
+func (f *fakeReader) LastPipelineOutcomes(_ any, _ string, beforeIDs []int64, _ ...gitlab.RequestOptionFunc) (map[int64]gitlab.BuildStateValue, error) {
+	outcomes := map[int64]gitlab.BuildStateValue{}
+
+	for _, id := range beforeIDs {
+		if status, known := f.previous[id]; known {
+			outcomes[id] = status
+		}
+	}
+
+	return outcomes, nil
+}
+
 func oneProjectInstance() *fakeReader {
 	createdAt := time.Date(2024, time.May, 3, 10, 0, 0, 0, time.UTC)
 
