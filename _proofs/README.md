@@ -53,7 +53,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | CAT-1 to 7 | 30 criteria of 11 tiers, increasing thresholds and rewards, no overflow, unique names, every criteria fed. |
 | CAT-BADGE-1, 2 | Tier markers are distinct and fit the art. |
 | KEY-1, 2 | Keys determine their fields and families never collide. |
-| KEY-3, 6 | Producers agree on ordinary branch names; keys are unique while no ref revisits a SHA. |
+| KEY-3, 4, 6 | Producers agree on every branch name; keys are unique while no ref revisits a SHA. |
 | AUTH-1, 2, 3 | Credited commits never exceed the push; no email, no credit. |
 | GRAPH-1, 2, 3, 4 | A finished graph walk returns exactly `before..after`, each step visits a new commit, and generations order commits. |
 | NEWEST-1 | An answered newest-commits listing has one possible order. |
