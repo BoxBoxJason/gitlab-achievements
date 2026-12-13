@@ -39,39 +39,46 @@ func (f *Filter) record(ctx context.Context, user *db.User, subject Subject, rea
 		user = &row
 	}
 
-	updates := pendingUpdates(user, subject, reason, checkedAt)
+	if Reason(user.ExcludedReason) != reason {
+		err := f.setReason(ctx, user.ID, reason)
+		if err != nil {
+			return err
+		}
+	}
+
+	updates := botUpdates(user, subject, checkedAt)
 	if len(updates) == 0 {
 		return nil
 	}
 
 	err := f.conn.WithContext(ctx).Model(&db.User{}).Where("id = ?", user.ID).Updates(updates).Error
 	if err != nil {
-		return fmt.Errorf("failed to record exclusion for user %d: %w", subject.ID, err)
+		return fmt.Errorf("failed to record the bot check of user %d: %w", subject.ID, err)
 	}
 
 	return nil
 }
 
-// pendingUpdates lists the columns of user's row a decision by Check
-// changes.
-func pendingUpdates(user *db.User, subject Subject, reason Reason, checkedAt *time.Time) map[string]any {
-	updates := map[string]any{}
-
-	if Reason(user.ExcludedReason) != reason {
-		updates["excluded_reason"] = string(reason)
+// botUpdates lists the columns of user's row a bot lookup changes.
+func botUpdates(user *db.User, subject Subject, checkedAt *time.Time) map[string]any {
+	if checkedAt == nil || (user.BotCheckedAt != nil && user.IsBot == subject.IsBot) {
+		return nil
 	}
 
-	if checkedAt != nil && (user.BotCheckedAt == nil || user.IsBot != subject.IsBot) {
-		updates["is_bot"] = subject.IsBot
-		updates["bot_checked_at"] = checkedAt
-	}
-
-	return updates
+	return map[string]any{"is_bot": subject.IsBot, "bot_checked_at": checkedAt}
 }
 
-// setReason writes one user's decision.
+// setReason writes one user's decision. It writes nothing when the row's
+// opt-out no longer matches the decision.
+//
+// Proof: EXCL-3 in _proofs/Proofs/Exclusion/Policy.lean.
 func (f *Filter) setReason(ctx context.Context, userID int64, reason Reason) error {
-	err := f.conn.WithContext(ctx).Model(&db.User{}).Where("id = ?", userID).
+	optOut := "opted_out_at IS NULL"
+	if reason == OptedOut {
+		optOut = "opted_out_at IS NOT NULL"
+	}
+
+	err := f.conn.WithContext(ctx).Model(&db.User{}).Where("id = ?", userID).Where(optOut).
 		Update("excluded_reason", string(reason)).Error
 	if err != nil {
 		return fmt.Errorf("failed to record exclusion for user %d: %w", userID, err)

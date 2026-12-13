@@ -1,6 +1,7 @@
 package exclusion_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -85,5 +86,44 @@ func TestFilter_StatusOfUnseenListedUser(t *testing.T) {
 	standing, err := filter.Status(t.Context(), 21, "renovate")
 	if err != nil || standing.Reason != exclusion.Configured || standing.OptedOutAt != nil {
 		t.Fatalf("expected an unseen listed user to be reported excluded, got %q at %v (%v)", standing.Reason, standing.OptedOutAt, err)
+	}
+}
+
+// optOutDuringLookup opts the user out while GitLab is being asked about them.
+type optOutDuringLookup struct{ optOut func() }
+
+func (l *optOutDuringLookup) IsBot(context.Context, int64) (bool, error) {
+	l.optOut()
+
+	return false, nil
+}
+
+func TestFilter_CheckKeepsAConcurrentOptOut(t *testing.T) {
+	t.Parallel()
+
+	conn := openDB(t)
+	lookup := &optOutDuringLookup{}
+	filter := exclusion.NewFilter(conn, mustPolicy(t, true, nil, ""), lookup, true)
+	lookup.optOut = func() {
+		err := filter.OptOut(t.Context(), 21, "dana")
+		if err != nil {
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+
+	_, err := filter.Check(t.Context(), 21, "dana")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var user db.User
+
+	err = conn.First(&user).Error
+	if err != nil {
+		t.Fatalf("failed to load the user: %v", err)
+	}
+
+	if user.ExcludedReason != string(exclusion.OptedOut) || user.BotCheckedAt == nil {
+		t.Errorf("expected dana opted out with the bot check recorded, got %q, checked %v", user.ExcludedReason, user.BotCheckedAt)
 	}
 }
