@@ -29,7 +29,7 @@ layout: hextra-home
   >}}
   {{< hextra/feature-card
     title="One static binary"
-    subtitle="SQLite by default, or PostgreSQL, MySQL/MariaDB and SQL Server. Deploy with Helm, Docker Compose or systemd. Nothing to install on GitLab."
+    subtitle="SQLite by default, or PostgreSQL and SQL Server. Deploy with Helm, Docker Compose or systemd. Nothing to install on GitLab."
   >}}
 {{< /hextra/feature-grid >}}
 

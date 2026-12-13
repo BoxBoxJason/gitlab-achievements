@@ -56,7 +56,7 @@ What every setting does is in [configuration.md]({{< relref "/docs/configuration
 
 Left unset, `DATABASE_DSN` defaults to SQLite at `/var/lib/gitlab-achievements/data.db`, which is what a single-host install wants: nothing else to run, at the cost of being one file rather than a service, so make sure it's on backed-up storage. The unit's `StateDirectory=gitlab-achievements` (see the `.service` file) creates and owns `/var/lib/gitlab-achievements` automatically, so nothing further to set up.
 
-To use PostgreSQL (or MySQL/MariaDB, or SQL Server) instead, on this host or elsewhere:
+To use PostgreSQL (or SQL Server) instead, on this host or elsewhere:
 
 ```sql
 CREATE USER achievements WITH PASSWORD '...';

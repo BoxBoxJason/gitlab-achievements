@@ -13,7 +13,7 @@ cascade:
       editURL: https://github.com/BoxBoxJason/gitlab-achievements/edit/main/chart/values.yaml
 ---
 
-One static binary. It keeps its state in SQLite by default (no separate database to run) or in PostgreSQL, MySQL/MariaDB or SQL Server if you would rather. No agent on your GitLab, no plugin, no patched instance.
+One static binary. It keeps its state in SQLite by default (no separate database to run) or in PostgreSQL or SQL Server if you would rather. No agent on your GitLab, no plugin, no patched instance.
 
 Work through [GitLab-side setup]({{< relref "/docs/gitlab-setup" >}}) first, whichever target you pick.
 

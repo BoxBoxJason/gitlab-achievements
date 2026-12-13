@@ -92,7 +92,6 @@ linters:
             - golang.org/x/oauth2
             - golang.org/x/sync
             - golang.org/x/time
-            - gorm.io/driver/mysql
             - gorm.io/driver/postgres
             - gorm.io/driver/sqlserver
             - gorm.io/gorm

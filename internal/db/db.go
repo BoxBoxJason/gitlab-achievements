@@ -1,6 +1,6 @@
 // Package db defines the persistence schema and manages the database
-// connection and migrations. PostgreSQL, SQLite, MySQL/MariaDB and SQL Server
-// are supported, selected from the DSN's scheme.
+// connection and migrations. PostgreSQL, SQLite and SQL Server are
+// supported, selected from the DSN's scheme.
 package db
 
 import (
@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/glebarez/sqlite"
-	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlserver"
 	"gorm.io/gorm"
@@ -23,7 +21,6 @@ import (
 //   - "postgres://" or "postgresql://" for PostgreSQL.
 //   - "sqlite://" or "sqlite3://" for SQLite; the remainder is the file path,
 //     with sqliteDefaults added unless the DSN sets them.
-//   - "mysql://" for MySQL/MariaDB; the remainder is the driver's native DSN.
 //   - "sqlserver://" for SQL Server.
 func Open(dsn string) (*gorm.DB, error) {
 	dialector, err := dialectorFor(dsn)
@@ -31,7 +28,7 @@ func Open(dsn string) (*gorm.DB, error) {
 		return nil, err
 	}
 
-	conn, err := gorm.Open(dialector, gormConfig(dialector))
+	conn, err := gorm.Open(dialector, &gorm.Config{Logger: newGormLogger()})
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
@@ -42,33 +39,12 @@ func Open(dsn string) (*gorm.DB, error) {
 // sqliteDialect is the name gorm's SQLite dialector reports.
 const sqliteDialect = "sqlite"
 
-// Prepared statement cache bounds for SQLite.
-const (
-	preparedStatementsMax = 256
-	preparedStatementsTTL = time.Hour
-)
-
-// gormConfig returns the gorm settings for dialector. SQLite caches prepared
-// statements, since parsing SQL is a large share of its per-query cost; the
-// server-backed drivers prepare and cache statements on their own.
-func gormConfig(dialector gorm.Dialector) *gorm.Config {
-	config := &gorm.Config{Logger: newGormLogger()}
-
-	if dialector.Name() == sqliteDialect {
-		config.PrepareStmt = true
-		config.PrepareStmtMaxSize = preparedStatementsMax
-		config.PrepareStmtTTL = preparedStatementsTTL
-	}
-
-	return config
-}
-
 // dialectorFor picks the gorm dialector matching the DSN's scheme. Errors
 // never quote the DSN, which may carry a password.
 func dialectorFor(dsn string) (gorm.Dialector, error) {
 	scheme, rest, ok := strings.Cut(dsn, "://")
 	if !ok || !isScheme(scheme) {
-		return nil, errors.New("invalid database DSN: missing scheme (expected postgres://, sqlite://, mysql://, or sqlserver://)")
+		return nil, errors.New("invalid database DSN: missing scheme (expected postgres://, sqlite://, or sqlserver://)")
 	}
 
 	switch strings.ToLower(scheme) {
@@ -76,12 +52,10 @@ func dialectorFor(dsn string) (gorm.Dialector, error) {
 		return postgres.Open(dsn), nil
 	case "sqlite", "sqlite3":
 		return sqlite.Open(sqliteDSN(rest)), nil
-	case "mysql":
-		return mysql.Open(rest), nil
 	case "sqlserver":
 		return sqlserver.Open(dsn), nil
 	default:
-		return nil, fmt.Errorf("unsupported database DSN scheme %q: expected postgres://, sqlite://, mysql://, or sqlserver://", scheme)
+		return nil, fmt.Errorf("unsupported database DSN scheme %q: expected postgres://, sqlite://, or sqlserver://", scheme)
 	}
 }
 

@@ -33,7 +33,7 @@ Flags:
       --backfill string                   Whether the server walks the instance's history itself (auto, off, force) (default "auto")
       --backfill-rate float               Requests per second the historical backfill is allowed to issue (default 5)
       --backfill-since string             How far back the historical backfill reaches, as a date (2006-01-02) or duration (720h); empty walks everything
-      --database-dsn string               Database connection string (postgres://, sqlite://, mysql://, or sqlserver://); defaults to "sqlite:///var/lib/gitlab-achievements/data.db"
+      --database-dsn string               Database connection string (postgres://, sqlite://, or sqlserver://); defaults to "sqlite:///var/lib/gitlab-achievements/data.db"
       --exclude-bots[=true|false]         Leave out accounts GitLab flags as bots: access token users, service accounts, GitLab's own bots (default true)
       --exclude-username-pattern string   Regular expression (RE2); users whose username matches are left out of achievements
       --exclude-users strings             Usernames or GitLab user IDs to leave out of achievements, comma-separated

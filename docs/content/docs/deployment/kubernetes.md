@@ -4,7 +4,7 @@ description: "Install GitLab Achievements on Kubernetes with its Helm chart: SQL
 weight: 1
 ---
 
-A Helm chart lives in [`chart/`](https://github.com/BoxBoxJason/gitlab-achievements/tree/main/chart). By default it deploys the app plus a small PVC for a self-contained SQLite database; point it at a PostgreSQL, MySQL, or SQL Server you already manage instead if you'd rather. Work through [GitLab-side setup]({{< relref "/docs/gitlab-setup" >}}) first.
+A Helm chart lives in [`chart/`](https://github.com/BoxBoxJason/gitlab-achievements/tree/main/chart). By default it deploys the app plus a small PVC for a self-contained SQLite database; point it at a PostgreSQL or SQL Server you already manage instead if you'd rather. Work through [GitLab-side setup]({{< relref "/docs/gitlab-setup" >}}) first.
 
 ## Install
 
@@ -102,7 +102,7 @@ The chart never creates a Secret and has no values for the credentials themselve
 
 By default the chart runs SQLite: `persistence.enabled: true` creates a 1Gi PVC (`persistence.size`), mounted at `persistence.mountPath` (`/data`), and no DSN provided resolves to a file on it. Nothing external to stand up, patch, or CVE-track for a workload this small; a single-replica `Recreate` Deployment is exactly what a SQLite file wants, since it is never opened by two writers at once. The file is the only copy of every user's EXP, so back up the volume — a `VolumeSnapshot`, or whatever your storage class supports — the same as you would a database.
 
-Provide `DATABASE_DSN` through `secrets.refs.databaseDsn` (or an `existingSecret`) to point at a PostgreSQL, MySQL, or SQL Server you manage instead, and set `persistence.enabled: false` so the release doesn't carry an unused PVC. Any of the schemes in [configuration.md]({{< relref "/docs/configuration#databases" >}}) works; PostgreSQL is what this is tested against outside of SQLite. The app creates its own schema at startup, so an empty database and a user that owns it are enough.
+Provide `DATABASE_DSN` through `secrets.refs.databaseDsn` (or an `existingSecret`) to point at a PostgreSQL or SQL Server you manage instead, and set `persistence.enabled: false` so the release doesn't carry an unused PVC. Any of the schemes in [configuration.md]({{< relref "/docs/configuration#databases" >}}) works; PostgreSQL is what this is tested against outside of SQLite. The app creates its own schema at startup, so an empty database and a user that owns it are enough.
 
 `persistence.existingClaim` mounts a PVC you already created instead of one the chart manages, e.g. to pick a specific storage class or reuse one across upgrades independent of the release.
 
@@ -134,7 +134,7 @@ The chart's Ingress is optional and plain. A Gateway API route, a `LoadBalancer`
 The chart ships no NetworkPolicy, because what it would have to allow depends entirely on where GitLab and the database live. On a cluster that defaults to deny, three flows need opening, and two of them are easy to forget because nothing fails loudly:
 
 - **app to GitLab**, for every API call it makes, including the one `/readyz` depends on.
-- **app to the database**, when it is external (PostgreSQL, MySQL, SQL Server). Not needed for the default SQLite, which is a file on the pod's own PVC rather than a network call.
+- **app to the database**, when it is external (PostgreSQL, SQL Server). Not needed for the default SQLite, which is a file on the pod's own PVC rather than a network call.
 - **GitLab to app**, on the Service port, when `config.publicUrl` is a cluster-internal address. Without it, hooks register successfully and every delivery is dropped. The app simply sees no events, and the failures are visible only on GitLab's side under the hook's **Recent events**.
 
 If GitLab is itself covered by a policy, the rule has to be added to *its* egress as well as to this app's ingress. An allowlist policy on the GitLab pods will not permit the delivery just because this app permits receiving it.

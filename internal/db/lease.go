@@ -37,8 +37,7 @@ const (
 	ownerBytes = 16
 )
 
-// freedAt is the expiry written to a released lease: the Unix epoch, which
-// MySQL DATETIME can store.
+// freedAt is the expiry written to a released lease: the Unix epoch.
 func freedAt() time.Time {
 	return time.Unix(0, 0).UTC()
 }
