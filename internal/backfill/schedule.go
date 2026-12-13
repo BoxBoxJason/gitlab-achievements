@@ -3,8 +3,6 @@ package backfill
 import (
 	"context"
 	"fmt"
-	"maps"
-	"slices"
 	"sync"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -22,14 +20,11 @@ type runner struct {
 	processor activity.Processor
 	conn      *gorm.DB
 	// pending holds the projects being walked.
-	pending map[int64]bool
-	// done holds the projects above progress.LastProjectID already
-	// finished.
-	done     map[int64]bool
+	pending  map[int64]bool
 	progress progress
 	opts     Options
 	report   Report
-	// listedUpTo is the highest project ID listed so far.
+	// listedUpTo is the highest project ID this run listed.
 	listedUpTo int64
 	// sinceFlush counts records processed since the progress was
 	// persisted.
@@ -44,11 +39,6 @@ func newRunner(read historyReader, conn *gorm.DB, processor activity.Processor, 
 		resumed.InFlight = map[int64]projectCursor{}
 	}
 
-	done := make(map[int64]bool, len(saved.Done))
-	for _, projectID := range saved.Done {
-		done[projectID] = true
-	}
-
 	return &runner{
 		read:       read,
 		conn:       conn,
@@ -56,7 +46,6 @@ func newRunner(read historyReader, conn *gorm.DB, processor activity.Processor, 
 		opts:       *opts,
 		progress:   resumed,
 		pending:    map[int64]bool{},
-		done:       done,
 		listedUpTo: saved.LastProjectID,
 	}
 }
@@ -94,6 +83,8 @@ func (r *runner) walkProjects(ctx context.Context) error {
 		}
 
 		if groupCtx.Err() != nil {
+			listErr = fmt.Errorf("stopped listing projects: %w", groupCtx.Err())
+
 			break
 		}
 
@@ -123,9 +114,12 @@ func (r *runner) list(project *gitlab.Project) (projectCursor, bool) {
 
 	r.listedUpTo = max(r.listedUpTo, project.ID)
 
-	if r.done[project.ID] {
+	cursor, resumed := r.progress.InFlight[project.ID]
+	if !resumed && project.ID <= r.progress.ListedUpTo {
 		return projectCursor{}, false
 	}
+
+	r.progress.ListedUpTo = max(r.progress.ListedUpTo, project.ID)
 
 	if !gitlabclient.ProjectOwnedByGroup(project) {
 		r.report.ProjectsSkipped++
@@ -135,7 +129,6 @@ func (r *runner) list(project *gitlab.Project) (projectCursor, bool) {
 
 	r.pending[project.ID] = true
 
-	cursor, resumed := r.progress.InFlight[project.ID]
 	if !resumed {
 		cursor = projectCursor{Phase: phaseEvents}
 		r.progress.InFlight[project.ID] = cursor
@@ -179,7 +172,6 @@ func (r *runner) finish(projectID int64, count func(*Report)) error {
 
 	delete(r.pending, projectID)
 	delete(r.progress.InFlight, projectID)
-	r.done[projectID] = true
 	count(&r.report)
 
 	return r.flushLocked()
@@ -193,31 +185,25 @@ func (r *runner) flush() error {
 	return r.flushLocked()
 }
 
-// flushLocked advances the watermark and persists the progress. r.mu must
-// be held.
+// flushLocked drops the cursors of in-flight projects this run listed past
+// without walking, advances the watermark, and persists the progress. r.mu
+// must be held.
 func (r *runner) flushLocked() error {
 	r.sinceFlush = 0
 
-	watermark := r.listedUpTo
-	for projectID := range r.pending {
+	watermark := r.progress.ListedUpTo
+
+	for projectID := range r.progress.InFlight {
+		if projectID <= r.listedUpTo && !r.pending[projectID] {
+			delete(r.progress.InFlight, projectID)
+
+			continue
+		}
+
 		watermark = min(watermark, projectID-1)
 	}
 
 	r.progress.LastProjectID = max(r.progress.LastProjectID, watermark)
-
-	for projectID := range r.done {
-		if projectID <= r.progress.LastProjectID {
-			delete(r.done, projectID)
-		}
-	}
-
-	for projectID := range r.progress.InFlight {
-		if projectID <= r.progress.LastProjectID {
-			delete(r.progress.InFlight, projectID)
-		}
-	}
-
-	r.progress.Done = slices.Sorted(maps.Keys(r.done))
 
 	return saveProgress(r.conn, &r.progress)
 }

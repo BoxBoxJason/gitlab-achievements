@@ -119,7 +119,7 @@ func TestRun_PersistsEveryProjectStillInFlight(t *testing.T) {
 			1: {Phase: phaseEvents},
 			2: {Phase: phasePipelines, LastPipelineID: 7},
 		},
-		Done: []int64{3},
+		ListedUpTo: 3,
 	}
 	if !reflect.DeepEqual(saved, want) {
 		t.Errorf("expected %+v, got %+v", want, saved)
@@ -150,7 +150,7 @@ func TestRun_AdvancesTheWatermarkPastEveryFinishedProject(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	want := progress{InFlight: map[int64]projectCursor{3: {Phase: phaseEvents}}, LastProjectID: 2}
+	want := progress{InFlight: map[int64]projectCursor{3: {Phase: phaseEvents}}, LastProjectID: 2, ListedUpTo: 4}
 	if !reflect.DeepEqual(saved, want) {
 		t.Errorf("expected %+v, got %+v", want, saved)
 	}
@@ -163,7 +163,7 @@ func TestRun_AdvancesTheWatermarkPastEveryFinishedProject(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if !reflect.DeepEqual(saved, progress{LastProjectID: 4}) {
+	if !reflect.DeepEqual(saved, progress{LastProjectID: 4, ListedUpTo: 4}) {
 		t.Errorf("expected the watermark past the skipped personal project, got %+v", saved)
 	}
 }
@@ -184,8 +184,8 @@ func TestRun_ResumesEachInFlightProjectAndSkipsFinishedOnes(t *testing.T) {
 			2: {Phase: phaseEvents, EventsCursor: "2024-05-04"},
 			3: {Phase: phaseMergeRequests},
 		},
-		Done:          []int64{4},
 		LastProjectID: 1,
+		ListedUpTo:    4,
 	}
 	if err := saveProgress(conn, &seeded); err != nil {
 		t.Fatalf("failed to seed progress: %v", err)

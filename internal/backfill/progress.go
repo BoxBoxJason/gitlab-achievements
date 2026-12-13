@@ -52,10 +52,12 @@ type progress struct {
 	// in-flight project of progress saved by earlier versions.
 	EventsCursor string `json:"events_cursor,omitempty"`
 	Phase        phase  `json:"phase,omitempty"`
-	// Done lists the projects above LastProjectID already finished.
-	Done []int64 `json:"done,omitempty"`
 	// LastProjectID is the ID up to which every project is finished.
-	LastProjectID    int64 `json:"last_project_id,omitempty"`
+	LastProjectID int64 `json:"last_project_id,omitempty"`
+	// ListedUpTo is the highest project ID listed. The projects above
+	// LastProjectID and up to ListedUpTo that are not in InFlight are
+	// finished.
+	ListedUpTo       int64 `json:"listed_up_to,omitempty"`
 	CurrentProjectID int64 `json:"current_project_id,omitempty"`
 	LastPipelineID   int64 `json:"last_pipeline_id,omitempty"`
 }

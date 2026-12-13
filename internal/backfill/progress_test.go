@@ -35,8 +35,8 @@ func TestProgress_RoundTrips(t *testing.T) {
 			13: {EventsCursor: "2024-05-03", Phase: phasePipelines, LastPipelineID: 900},
 			15: {Phase: phaseEvents},
 		},
-		Done:          []int64{14},
 		LastProjectID: 12,
+		ListedUpTo:    15,
 	}
 
 	if err := saveProgress(conn, &saved); err != nil {
@@ -246,5 +246,36 @@ func TestProjectCursor_EventsFloor(t *testing.T) {
 				t.Errorf("expected %s, got %s", tc.want, got)
 			}
 		})
+	}
+}
+
+func TestRun_DropsTheCursorOfAnInFlightProjectNoLongerListed(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+	reader := pushOnEach(3, 4)
+
+	saved := progress{InFlight: map[int64]projectCursor{2: {Phase: phaseEvents}}, LastProjectID: 1, ListedUpTo: 3}
+	run := newRunner(reader, conn, &recorder{}, &Options{}, &saved)
+
+	if _, walk := run.list(reader.projects[0]); walk {
+		t.Error("expected project 3, finished by the earlier run, not to be walked")
+	}
+
+	if _, walk := run.list(reader.projects[1]); !walk {
+		t.Fatal("expected project 4 to be walked")
+	}
+
+	if err := run.finish(4, countWalked); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	got, err := loadProgress(conn)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if !reflect.DeepEqual(got, progress{LastProjectID: 4, ListedUpTo: 4}) {
+		t.Errorf("expected the watermark past the unlisted project, got %+v", got)
 	}
 }
