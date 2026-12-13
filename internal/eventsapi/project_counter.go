@@ -3,7 +3,6 @@ package eventsapi
 import (
 	"context"
 	"errors"
-	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
@@ -26,20 +25,19 @@ const (
 // ForProject returns a CommitAuthorship for the pushes of projectID, which
 // shares the counter's email cache. With WithCommitGraph, once the
 // project's pushes have cost as many commit requests as listing its
-// commits from since on would, it lists them and answers later pushes from
-// that graph. Otherwise it returns the counter itself.
-func (c *Counter) ForProject(projectID int64, since time.Time) CommitAuthorship {
+// commits would, it lists them and answers later pushes from that graph.
+// Otherwise it returns the counter itself.
+func (c *Counter) ForProject(projectID int64) CommitAuthorship {
 	if c.graphs == nil {
 		return c
 	}
 
-	return &projectCounter{counter: c, projectID: projectID, since: since}
+	return &projectCounter{counter: c, projectID: projectID}
 }
 
 // projectCounter is a Counter scoped to one project's pushes. It is not
 // safe for concurrent use.
 type projectCounter struct {
-	since   time.Time
 	counter *Counter
 	graph   *commitGraph
 	// budget is how many commit requests the graph is expected to cost: 0
@@ -100,7 +98,7 @@ func (p *projectCounter) considerGraph(ctx context.Context) {
 		return
 	}
 
-	graph, err := fetchCommitGraph(ctx, p.counter.graphs, p.projectID, p.since, p.budget*commitPageSize*graphSizeCap)
+	graph, err := fetchCommitGraph(ctx, p.counter.graphs, p.projectID, p.budget*commitPageSize*graphSizeCap)
 	if err != nil {
 		p.budget = -1
 

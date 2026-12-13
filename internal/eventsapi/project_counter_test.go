@@ -80,7 +80,7 @@ func TestProjectCounter_ListsTheGraphOnceItsCostIsReached(t *testing.T) {
 	// requests.
 	source := &fakeGraphSource{statistics: &gitlab.Statistics{CommitCount: 150}, commits: linearHistory(150)}
 	commits := &fakeCommits{commits: authoredBy("alice@example.com")}
-	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1, time.Time{})
+	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1)
 
 	for i := range 10 {
 		got, err := counter.Authored(t.Context(), pushOf(i*2+1, i*2+3))
@@ -106,12 +106,11 @@ func TestProjectCounter_ListsTheGraphOnceItsCostIsReached(t *testing.T) {
 	}
 }
 
-func TestProjectCounter_PassesTheLookBackFloorToTheListing(t *testing.T) {
+func TestProjectCounter_ListsTheWholeHistory(t *testing.T) {
 	t.Parallel()
 
 	source := &fakeGraphSource{statistics: &gitlab.Statistics{CommitCount: 50}, commits: linearHistory(20)}
-	since := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)
-	counter := NewCounter(aliceEmails(), &fakeCommits{}, WithCommitGraph(source)).ForProject(1, since)
+	counter := NewCounter(aliceEmails(), &fakeCommits{}, WithCommitGraph(source)).ForProject(1)
 
 	for i := range 3 {
 		if _, err := counter.Authored(t.Context(), pushOf(i+1, i+2)); err != nil {
@@ -119,8 +118,8 @@ func TestProjectCounter_PassesTheLookBackFloorToTheListing(t *testing.T) {
 		}
 	}
 
-	if len(source.listOpts) != 1 || source.listOpts[0].Since == nil || !source.listOpts[0].Since.Equal(since) {
-		t.Errorf("expected the listing to start at the floor, got %+v", source.listOpts)
+	if len(source.listOpts) != 1 || source.listOpts[0].Since != nil {
+		t.Errorf("expected one listing without a date floor, got %+v", source.listOpts)
 	}
 }
 
@@ -129,7 +128,7 @@ func TestProjectCounter_FallsBackWhenTheGraphCannotAnswer(t *testing.T) {
 
 	source := &fakeGraphSource{statistics: &gitlab.Statistics{CommitCount: 50}, commits: linearHistory(20)}
 	commits := &fakeCommits{}
-	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1, time.Time{})
+	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1)
 
 	for i := range 2 {
 		if _, err := counter.Authored(t.Context(), pushOf(i+1, i+2)); err != nil {
@@ -155,7 +154,7 @@ func TestProjectCounter_KeepsPerPushRequestsWithoutACommitCount(t *testing.T) {
 		"unreadable":    {statistics: &gitlab.Statistics{CommitCount: 10}, projectErr: errors.New("forbidden"), commits: linearHistory(20)},
 	} {
 		commits := &fakeCommits{}
-		counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1, time.Time{})
+		counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1)
 
 		for i := range 6 {
 			if _, err := counter.Authored(t.Context(), pushOf(i+1, i+2)); err != nil {
@@ -176,7 +175,7 @@ func TestProjectCounter_AbandonsAGraphLargerThanEstimated(t *testing.T) {
 	// Estimated at 2 requests, i.e. at most 600 commits: 700 is too many.
 	source := &fakeGraphSource{statistics: &gitlab.Statistics{CommitCount: 1}, commits: linearHistory(700)}
 	commits := &fakeCommits{}
-	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1, time.Time{})
+	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1)
 
 	for i := range 5 {
 		if _, err := counter.Authored(t.Context(), pushOf(i+1, i+2)); err != nil {
@@ -194,7 +193,7 @@ func TestProjectCounter_LeavesOtherProjectsToTheCounter(t *testing.T) {
 
 	source := &fakeGraphSource{statistics: &gitlab.Statistics{CommitCount: 10}, commits: linearHistory(20)}
 	commits := &fakeCommits{}
-	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1, time.Time{})
+	counter := NewCounter(aliceEmails(), commits, WithCommitGraph(source)).ForProject(1)
 
 	for range 4 {
 		push := pushOf(1, 2)
@@ -215,11 +214,11 @@ func TestForProject_ReturnsTheCounterWithoutACommitGraph(t *testing.T) {
 
 	counter := NewCounter(aliceEmails(), &fakeCommits{})
 
-	if got := ForProject(counter, 1, time.Time{}); got != counter {
+	if got := ForProject(counter, 1); got != counter {
 		t.Errorf("expected the counter itself, got %T", got)
 	}
 
-	if got := ForProject(nil, 1, time.Time{}); got != nil {
+	if got := ForProject(nil, 1); got != nil {
 		t.Errorf("expected nil to stay nil, got %T", got)
 	}
 }

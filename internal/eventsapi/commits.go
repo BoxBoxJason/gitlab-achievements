@@ -3,7 +3,6 @@ package eventsapi
 import (
 	"context"
 	"fmt"
-	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
@@ -19,14 +18,14 @@ type CommitAuthorship interface {
 // ProjectScoped is a CommitAuthorship that can be narrowed to the pushes of
 // one project, satisfied by *Counter.
 type ProjectScoped interface {
-	ForProject(projectID int64, since time.Time) CommitAuthorship
+	ForProject(projectID int64) CommitAuthorship
 }
 
 // ForProject narrows counter to the pushes of projectID when it supports
 // it, and returns it unchanged otherwise.
-func ForProject(counter CommitAuthorship, projectID int64, since time.Time) CommitAuthorship {
+func ForProject(counter CommitAuthorship, projectID int64) CommitAuthorship {
 	if scoped, ok := counter.(ProjectScoped); ok {
-		return scoped.ForProject(projectID, since)
+		return scoped.ForProject(projectID)
 	}
 
 	return counter

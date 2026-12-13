@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
@@ -56,7 +55,6 @@ func (e excludedUsers) Excludes(_ context.Context, gitlabUserID int64, _ string)
 // scopedAuthorship records the projects it is narrowed to, crediting every
 // commit through the narrowed counter.
 type scopedAuthorship struct {
-	since    time.Time
 	scopes   []int64
 	narrowed countingAuthorship
 }
@@ -65,9 +63,8 @@ func (*scopedAuthorship) Authored(_ context.Context, _ *eventsapi.Push) (int64, 
 	return 0, errors.New("expected the project-scoped counter to be used")
 }
 
-func (s *scopedAuthorship) ForProject(projectID int64, since time.Time) eventsapi.CommitAuthorship {
+func (s *scopedAuthorship) ForProject(projectID int64) eventsapi.CommitAuthorship {
 	s.scopes = append(s.scopes, projectID)
-	s.since = since
 
 	return &s.narrowed
 }
@@ -78,15 +75,14 @@ func TestRun_CountsEachProjectsCommitsThroughACounterScopedToIt(t *testing.T) {
 	read := oneProjectInstance()
 	read.projects = append(read.projects, groupProject(2))
 	commits := &scopedAuthorship{}
-	since := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)
 
-	_, err := Run(t.Context(), read, testConn(t), &recorder{}, &Options{Commits: commits, Since: since})
+	_, err := Run(t.Context(), read, testConn(t), &recorder{}, &Options{Commits: commits})
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if len(commits.scopes) != 2 || commits.scopes[0] != 1 || commits.scopes[1] != 2 || !commits.since.Equal(since) {
-		t.Errorf("expected projects 1 and 2 scoped from %s, got %v from %s", since, commits.scopes, commits.since)
+	if len(commits.scopes) != 2 || commits.scopes[0] != 1 || commits.scopes[1] != 2 {
+		t.Errorf("expected projects 1 and 2 scoped, got %v", commits.scopes)
 	}
 
 	if commits.narrowed.calls != 1 {

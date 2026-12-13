@@ -10,8 +10,8 @@ const (
 
 // rangeEmails returns the author emails of before..after, the commits
 // reachable from after but not from before, when there are at most limit
-// of them. It reports false when the range is larger, or when the walk
-// meets a commit the graph does not hold.
+// of them. It reports false when the range is larger, or when either head
+// or one of its ancestors is missing from the graph.
 //
 // Commits are visited by decreasing generation, so every descendant of a
 // commit is visited before it and its flags are final when it is visited.
@@ -57,6 +57,13 @@ func (g *commitGraph) rangeEmails(before, after string, limit int) ([]string, bo
 	return emails, true
 }
 
+// complete reports whether the graph holds sha and all its ancestors.
+func (g *commitGraph) complete(sha string) bool {
+	commit, ok := g.commits[sha]
+
+	return ok && !commit.incomplete
+}
+
 // rangeWalk is the state of one rangeEmails walk.
 type rangeWalk struct {
 	graph   *commitGraph
@@ -68,10 +75,10 @@ type rangeWalk struct {
 }
 
 // reach adds flags to sha, queueing it when first reached. It reports false
-// for a commit the graph does not hold, or one already visited whose flags
-// would change.
+// for a commit the graph does not hold with all its ancestors, or one
+// already visited whose flags would change.
 func (w *rangeWalk) reach(sha string, flags uint8) bool {
-	if _, ok := w.graph.commits[sha]; !ok {
+	if !w.graph.complete(sha) {
 		return false
 	}
 

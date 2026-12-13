@@ -30,6 +30,8 @@ type graphCommit struct {
 	// commit's parents in the graph, so a commit's generation always
 	// exceeds its ancestors'.
 	generation int
+	// incomplete marks a commit with an ancestor the graph does not hold.
+	incomplete bool
 }
 
 // commitGraph is the commits of a repository, reachable from any of its
@@ -38,16 +40,12 @@ type commitGraph struct {
 	commits map[string]*graphCommit
 }
 
-// fetchCommitGraph lists every commit of the project committed from since
-// on (all of them for a zero since), refusing more than maxCommits.
-func fetchCommitGraph(ctx context.Context, source GraphSource, projectID int64, since time.Time, maxCommits int) (*commitGraph, error) {
+// fetchCommitGraph lists every commit of the project, refusing more than
+// maxCommits.
+func fetchCommitGraph(ctx context.Context, source GraphSource, projectID int64, maxCommits int) (*commitGraph, error) {
 	opt := &gitlab.ListCommitsOptions{
 		ListOptions: gitlab.ListOptions{PerPage: commitPageSize},
 		All:         new(true),
-	}
-
-	if !since.IsZero() {
-		opt.Since = &since
 	}
 
 	graph := &commitGraph{commits: map[string]*graphCommit{}}
@@ -73,8 +71,8 @@ func fetchCommitGraph(ctx context.Context, source GraphSource, projectID int64, 
 	return graph, nil
 }
 
-// computeGenerations sets every commit's generation, walking parents first
-// without recursion.
+// computeGenerations sets every commit's generation and incomplete flag,
+// walking parents first without recursion.
 func (g *commitGraph) computeGenerations() {
 	type frame struct {
 		sha    string
@@ -106,9 +104,15 @@ func (g *commitGraph) computeGenerations() {
 			generation := 1
 
 			for _, parentSHA := range commit.parents {
-				if parent, ok := g.commits[parentSHA]; ok {
-					generation = max(generation, parent.generation+1)
+				parent, ok := g.commits[parentSHA]
+				if !ok {
+					commit.incomplete = true
+
+					continue
 				}
+
+				generation = max(generation, parent.generation+1)
+				commit.incomplete = commit.incomplete || parent.incomplete
 			}
 
 			commit.generation = generation

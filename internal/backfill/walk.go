@@ -30,7 +30,7 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 		opt.After = &after
 	}
 
-	counter := eventsapi.ForProject(r.opts.Commits, projectID, r.opts.Since)
+	counter := eventsapi.ForProject(r.opts.Commits, projectID)
 
 	for event, err := range r.read.ListProjectVisibleEvents(projectID, opt, gitlab.WithContext(ctx)) {
 		if err != nil {
