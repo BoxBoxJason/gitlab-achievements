@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -197,5 +198,49 @@ func TestRun_LooksUpPredecessorsOncePerRef(t *testing.T) {
 
 	if len(fixes) != 1 || fixes[0] != "pipeline:503:pipeline_fixed" {
 		t.Errorf("expected only pipeline 503 to count as a fix, got %v", fixes)
+	}
+}
+
+func TestRun_ProcessesPipelinesOldestFirst(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+
+	read := oneProjectInstance()
+	template := read.pipelines[1][0]
+	read.pipelines[1] = nil
+
+	// Listed newest first, as GraphQL returns them.
+	for _, id := range []int64{503, 502, 501} {
+		pipeline := *template
+		pipeline.ID, pipeline.Ref = id, map[int64]string{501: "main", 502: "dev", 503: "main"}[id]
+		read.pipelines[1] = append(read.pipelines[1], &pipeline)
+	}
+
+	read.previous = map[int64]gitlab.BuildStateValue{501: gitlab.Failed, 502: gitlab.Failed, 503: gitlab.Failed}
+
+	processor := &recorder{}
+
+	if _, err := runPass(t, read, conn, processor); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	var pipelines, fixes []string
+
+	for _, event := range processor.events {
+		if event.Kind == activity.KindPipelineFixed {
+			fixes = append(fixes, event.DedupKey)
+		}
+
+		if event.Kind == activity.KindPipelineSucceeded {
+			pipelines = append(pipelines, event.DedupKey)
+		}
+	}
+
+	wantPipelines := []string{"pipeline:501:pipeline_succeeded", "pipeline:502:pipeline_succeeded", "pipeline:503:pipeline_succeeded"}
+	wantFixes := []string{"pipeline:501:pipeline_fixed", "pipeline:502:pipeline_fixed", "pipeline:503:pipeline_fixed"}
+
+	if !slices.Equal(pipelines, wantPipelines) || !slices.Equal(fixes, wantFixes) {
+		t.Errorf("expected pipelines %v and fixes %v, got %v and %v", wantPipelines, wantFixes, pipelines, fixes)
 	}
 }

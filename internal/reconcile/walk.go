@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -56,17 +57,26 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 }
 
 // walkProjectPipelines re-reads a project's pipelines updated in the
-// window, then whether each passing one fixed its ref's build.
+// window in ID order, then whether each passing one fixed its ref's build.
 func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) error {
 	filter := &gitlabclient.PipelineFilter{UpdatedAfter: &r.since}
-	passed := map[string][]*gitlab.Pipeline{}
+
+	var pipelines []*gitlab.Pipeline
 
 	for pipeline, err := range r.read.ListProjectPipelinesWithUser(r.projectPath, projectID, filter, gitlab.WithContext(ctx)) {
 		if err != nil {
 			return fmt.Errorf("failed to list pipelines for project %d: %w", projectID, err)
 		}
 
-		err = r.process(ctx, eventsapi.NormalizePipeline(pipeline))
+		pipelines = append(pipelines, pipeline)
+	}
+
+	slices.SortFunc(pipelines, func(a, b *gitlab.Pipeline) int { return cmp.Compare(a.ID, b.ID) })
+
+	var passed []*gitlab.Pipeline
+
+	for _, pipeline := range pipelines {
+		err := r.process(ctx, eventsapi.NormalizePipeline(pipeline))
 		if err != nil {
 			return err
 		}
@@ -74,7 +84,7 @@ func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) erro
 		r.report.Pipelines++
 
 		if gitlab.BuildStateValue(pipeline.Status) == gitlab.Success && pipeline.Ref != "" {
-			passed[pipeline.Ref] = append(passed[pipeline.Ref], pipeline)
+			passed = append(passed, pipeline)
 		}
 	}
 
@@ -139,28 +149,30 @@ func (r *runner) walkProjectReleases(ctx context.Context, projectID int64) error
 	return nil
 }
 
-// processPipelineFixes counts each passing pipeline as having fixed the
-// build when the previous finished pipeline on its ref failed, with one
-// lookup per ref.
-func (r *runner) processPipelineFixes(ctx context.Context, projectID int64, passed map[string][]*gitlab.Pipeline) error {
-	for _, ref := range slices.Sorted(maps.Keys(passed)) {
-		pipelines := passed[ref]
+// processPipelineFixes counts each passing pipeline, in the order given,
+// as having fixed the build when the previous finished pipeline on its ref
+// failed, with one lookup per ref.
+func (r *runner) processPipelineFixes(ctx context.Context, projectID int64, passed []*gitlab.Pipeline) error {
+	idsByRef := map[string][]int64{}
+	for _, pipeline := range passed {
+		idsByRef[pipeline.Ref] = append(idsByRef[pipeline.Ref], pipeline.ID)
+	}
 
-		ids := make([]int64, 0, len(pipelines))
-		for _, pipeline := range pipelines {
-			ids = append(ids, pipeline.ID)
-		}
+	outcomes := make(map[int64]gitlab.BuildStateValue, len(passed))
 
-		outcomes, err := r.read.LastPipelineOutcomes(projectID, ref, ids, gitlab.WithContext(ctx))
+	for _, ref := range slices.Sorted(maps.Keys(idsByRef)) {
+		refOutcomes, err := r.read.LastPipelineOutcomes(projectID, ref, idsByRef[ref], gitlab.WithContext(ctx))
 		if err != nil {
 			return fmt.Errorf("failed to look up the pipelines before those passing on %s in project %d: %w", ref, projectID, err)
 		}
 
-		for _, pipeline := range pipelines {
-			err = r.process(ctx, eventsapi.NormalizePipelineFix(pipeline, outcomes[pipeline.ID]))
-			if err != nil {
-				return err
-			}
+		maps.Copy(outcomes, refOutcomes)
+	}
+
+	for _, pipeline := range passed {
+		err := r.process(ctx, eventsapi.NormalizePipelineFix(pipeline, outcomes[pipeline.ID]))
+		if err != nil {
+			return err
 		}
 	}
 
