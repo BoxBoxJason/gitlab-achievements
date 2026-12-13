@@ -188,3 +188,52 @@ func TestQueue_KeepsDrainingAfterTheContextItWasStartedOnIsCancelled(t *testing.
 		t.Errorf("expected the drain to outlive the cancelled start context, got %d of 128", processor.processed())
 	}
 }
+
+// shutdownDuringSend shuts the queue down when Enqueue's select evaluates the
+// context's Done channel: after the done check and before the send.
+type shutdownDuringSend struct {
+	context.Context //nolint:containedctx // wraps a context to intercept Done
+
+	shutdown func()
+}
+
+func (c shutdownDuringSend) Done() <-chan struct{} {
+	c.shutdown()
+
+	return nil
+}
+
+func TestQueue_EvaluatesAnActivityAcceptedWhileShuttingDown(t *testing.T) {
+	t.Parallel()
+
+	processor := activity.ProcessorFunc(func(context.Context, *activity.Event) error { return nil })
+
+	// select picks at random between the send and the closed done channel.
+	for range 100 {
+		queue := NewQueue(processor, Options{Workers: 1})
+		queue.Start(t.Context())
+
+		done := make(chan error, 1)
+		ctx := shutdownDuringSend{Context: t.Context(), shutdown: func() {
+			go func() { done <- queue.Shutdown(context.Background()) }()
+
+			time.Sleep(time.Millisecond)
+		}}
+
+		// Accepted or refused, what was accepted must be processed.
+		enqueueErr := queue.Enqueue(ctx, make([]activity.Event, 1))
+		if enqueueErr != nil && !errors.Is(enqueueErr, ErrShuttingDown) {
+			t.Fatalf("unexpected error: %v", enqueueErr)
+		}
+
+		err := <-done
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		stats := queue.Stats()
+		if stats.Processed != stats.Accepted {
+			t.Fatalf("accepted %d but processed %d", stats.Accepted, stats.Processed)
+		}
+	}
+}

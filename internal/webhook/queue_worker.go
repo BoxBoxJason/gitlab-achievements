@@ -17,7 +17,7 @@ func (q *Queue) work(ctx context.Context) {
 		select {
 		case event := <-q.events:
 			q.evaluate(ctx, &event)
-		case <-q.done:
+		case <-q.sealed:
 			q.drain(ctx)
 
 			return
