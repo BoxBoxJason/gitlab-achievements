@@ -40,15 +40,15 @@ func TestNormalizeProjectEvent_KeyShapes(t *testing.T) {
 			want: "tag_push:7:refs/tags/v1:abc:tag_created",
 		},
 		{
-			name: "a ref an instance already qualified is not qualified twice",
+			name: "a branch named like a ref is qualified like any other",
 			event: &gitlab.ProjectEvent{
 				ID: 3, ProjectID: 7, AuthorID: 10, ActionName: "pushed to",
 				PushData: gitlab.ProjectEventPushData{
-					Action: "pushed", RefType: "branch", Ref: "refs/heads/main", CommitTo: "abc",
+					Action: "pushed", RefType: "branch", Ref: "refs/x", CommitTo: "abc",
 				},
 			},
 			kind: activity.KindPush,
-			want: "push:7:refs/heads/main:abc:push",
+			want: "push:7:refs/heads/refs/x:abc:push",
 		},
 		{
 			name: "a merge request is keyed on the merge request, not on the event",

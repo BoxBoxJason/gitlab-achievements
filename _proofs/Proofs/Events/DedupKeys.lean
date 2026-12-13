@@ -48,20 +48,19 @@ theorem family_disjoint {f g b d : Str} (hf : ':' ∉ f) (hg : ':' ∉ g) (h : f
     f ++ ':' :: b ≠ g ++ ':' :: d :=
   fun e => h (split_first hf hg e).1
 
-def qualified : Str := "refs/".toList
 def branchPrefix : Str := "refs/heads/".toList
 
 /-- `pushDedupKey`'s ref, from the short name `push_data` carries. -/
-def apiRef (short : Str) : Str :=
-  if qualified.isPrefixOf short then short else branchPrefix ++ short
+def apiRef (short : Str) : Str := branchPrefix ++ short
 
-/-- The webhook payload's ref. -/
+/-- The webhook payload's ref, which GitLab shortens by removing this prefix. -/
 def hookRef (short : Str) : Str := branchPrefix ++ short
 
-/-- **KEY-3.** Both producers name a branch alike when its short name does not start with `refs/`. -/
-theorem refs_agree (short : Str) (h : qualified.isPrefixOf short = false) :
-    apiRef short = hookRef short := by
-  simp [apiRef, hookRef, h]
+/-- **KEY-3.** Both producers name a branch alike. -/
+theorem refs_agree (short : Str) : apiRef short = hookRef short := rfl
+
+/-- **KEY-4.** Including a branch whose own name looks like a ref. -/
+theorem refs_like_names_agree : apiRef "refs/x".toList = hookRef "refs/x".toList := rfl
 
 /-- A push as GitLab performs it. `seq` tells two pushes apart. -/
 structure Push where

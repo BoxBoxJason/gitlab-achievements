@@ -60,7 +60,6 @@ const (
 const (
 	branchRefPrefix = "refs/heads/"
 	tagRefPrefix    = "refs/tags/"
-	qualifiedRef    = "refs/"
 )
 
 // nullSHA is the SHA webhook payloads report for a missing ref. push_data
@@ -121,20 +120,17 @@ func pushActivities(event *gitlab.ProjectEvent, base *activity.Event) []activity
 	return activities
 }
 
-// pushDedupKey builds the key the webhook path derives for the same push.
-// A ref that is already fully qualified is kept as is.
+// pushDedupKey builds the key the webhook path derives for the same push,
+// qualifying the short ref name push_data carries.
 //
-// Proof: KEY-3 in _proofs/Proofs/Events/DedupKeys.lean.
+// Proof: KEY-3, KEY-4 in _proofs/Proofs/Events/DedupKeys.lean.
 func pushDedupKey(event *gitlab.ProjectEvent) string {
 	prefix, keyKind := branchRefPrefix, "push"
 	if event.PushData.RefType == refTypeTag {
 		prefix, keyKind = tagRefPrefix, "tag_push"
 	}
 
-	ref := event.PushData.Ref
-	if !strings.HasPrefix(ref, qualifiedRef) {
-		ref = prefix + ref
-	}
+	ref := prefix + event.PushData.Ref
 
 	// An empty commit_to is a ref deletion.
 	after := event.PushData.CommitTo
