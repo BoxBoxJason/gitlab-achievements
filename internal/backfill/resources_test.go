@@ -81,7 +81,7 @@ func TestRun_ResumesIntoTheMergeRequestsPhaseWithoutRewalkingTheOthers(t *testin
 		t.Error("expected the finished events phase not to be re-fetched")
 	}
 
-	if _, walked := read.pipelinesOpt[1]; walked {
+	if _, walked := read.pipelinesFilter[1]; walked {
 		t.Error("expected the finished pipelines phase not to be re-fetched")
 	}
 
@@ -172,16 +172,14 @@ func TestRun_CreditsReleasesInTheWindowToTheirAuthors(t *testing.T) {
 	}
 }
 
-// pipelineRun is one pipeline on ref, both as the listing reports it and as
-// its detail does.
+// pipelineRun appends one pipeline on ref to project 1.
 func pipelineRun(read *fakeReader, id int64, ref, status string) {
 	createdAt := time.Date(2024, time.May, 3, 10, 0, 0, 0, time.UTC)
 
-	read.pipelines[1] = append(read.pipelines[1], &gitlab.PipelineInfo{ID: id, ProjectID: 1, Ref: ref, Status: status})
-	read.details[id] = &gitlab.Pipeline{
+	read.pipelines[1] = append(read.pipelines[1], &gitlab.Pipeline{
 		ID: id, ProjectID: 1, Ref: ref, Status: status, CreatedAt: &createdAt,
 		User: &gitlab.BasicUser{ID: 10, Username: "alice"},
-	}
+	})
 }
 
 func fixKeys(events []activity.Event) []string {

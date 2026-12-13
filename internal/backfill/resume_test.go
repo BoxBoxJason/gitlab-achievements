@@ -6,6 +6,8 @@ import (
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
+
+	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 )
 
 func TestRun_ResumesAfterTheLastFinishedProject(t *testing.T) {
@@ -54,7 +56,12 @@ func TestRun_ResumesMidProjectFromTheSavedPhaseAndCursors(t *testing.T) {
 	conn := testConn(t)
 
 	read := oneProjectInstance()
-	read.pipelines[1] = []*gitlab.PipelineInfo{{ID: 499}, {ID: 500}}
+	createdAt := time.Date(2024, time.May, 3, 10, 0, 0, 0, time.UTC)
+	alice := &gitlab.BasicUser{ID: 10, Username: "alice"}
+	read.pipelines[1] = []*gitlab.Pipeline{
+		{ID: 499, ProjectID: 1, Status: "success", CreatedAt: &createdAt, User: alice},
+		{ID: 500, ProjectID: 1, Status: "success", CreatedAt: &createdAt, User: alice},
+	}
 
 	// Interrupted after the events phase, having already processed
 	// pipeline 499.
@@ -74,8 +81,16 @@ func TestRun_ResumesMidProjectFromTheSavedPhaseAndCursors(t *testing.T) {
 		t.Error("expected the finished events phase not to be re-fetched")
 	}
 
-	if len(read.detailFetches) != 1 || read.detailFetches[0] != 500 {
-		t.Errorf("expected only the unprocessed pipeline to be fetched, got %v", read.detailFetches)
+	var runs []string
+
+	for _, event := range processor.events {
+		if event.Kind == activity.KindPipelineRun {
+			runs = append(runs, event.DedupKey)
+		}
+	}
+
+	if len(runs) != 1 || runs[0] != "pipeline:500:pipeline_run" {
+		t.Errorf("expected only the unprocessed pipeline to be processed, got %v", runs)
 	}
 }
 
@@ -124,9 +139,9 @@ func TestRun_AppliesTheLookBackWindowServerSide(t *testing.T) {
 		t.Errorf("expected the events request to carry the look-back window, got %v", after)
 	}
 
-	createdAfter := read.pipelinesOpt[1].CreatedAfter
-	if createdAfter == nil || !createdAfter.Equal(since) {
-		t.Errorf("expected the pipelines request to carry the look-back window, got %v", createdAfter)
+	updatedAfter := read.pipelinesFilter[1].UpdatedAfter
+	if updatedAfter == nil || !updatedAfter.Equal(since) {
+		t.Errorf("expected the pipelines request to carry the look-back window, got %v", updatedAfter)
 	}
 }
 
@@ -145,8 +160,8 @@ func TestRun_WalksTheFullHistoryWhenUnbounded(t *testing.T) {
 		t.Errorf("expected no lower bound on the events request, got %v", read.eventsOpt[1].After)
 	}
 
-	if read.pipelinesOpt[1].CreatedAfter != nil {
-		t.Errorf("expected no lower bound on the pipelines request, got %v", read.pipelinesOpt[1].CreatedAfter)
+	if read.pipelinesFilter[1].UpdatedAfter != nil {
+		t.Errorf("expected no lower bound on the pipelines request, got %v", read.pipelinesFilter[1].UpdatedAfter)
 	}
 }
 

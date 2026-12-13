@@ -1,5 +1,5 @@
 // Package reconcile re-reads a recent window of instance activity through
-// GitLab's REST APIs and feeds it to the achievement engine, recovering
+// GitLab's REST and GraphQL APIs and feeds it to the achievement engine, recovering
 // activity from lost webhook deliveries.
 //
 // Activity is normalized by the eventsapi package, whose dedup keys match the
@@ -38,11 +38,10 @@ const (
 type activityReader interface {
 	ListProjects(opt *gitlab.ListProjectsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Project, error]
 	ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVisibleEventsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ProjectEvent, error]
-	ListProjectPipelines(pid any, opt *gitlab.ListProjectPipelinesOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.PipelineInfo, error]
-	GetPipeline(pid any, pipeline int64, options ...gitlab.RequestOptionFunc) (*gitlab.Pipeline, error)
+	ListProjectPipelinesWithUser(fullPath string, projectID int64, filter *gitlabclient.PipelineFilter, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error]
 	ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.BasicMergeRequest, error]
 	ListReleases(pid any, opt *gitlab.ListReleasesOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Release, error]
-	LastPipelineOutcome(pid any, ref string, beforeID int64, options ...gitlab.RequestOptionFunc) (gitlab.BuildStateValue, error)
+	LastPipelineOutcomes(pid any, ref string, beforeIDs []int64, options ...gitlab.RequestOptionFunc) (map[int64]gitlab.BuildStateValue, error)
 }
 
 // Options tunes a reconciliation pass.

@@ -2,8 +2,9 @@
 // activity earns achievements.
 //
 // Projects are visited in ascending ID order, and each one's history is read
-// from the Events, Pipelines, merge requests and releases APIs, normalized by
-// the eventsapi package and handed to an activity.Processor. Progress is
+// from the Events, merge requests and releases REST APIs and the GraphQL
+// pipelines listing, normalized by the eventsapi package and handed to an
+// activity.Processor. Progress is
 // persisted as the walk goes (see progress.go), so an interrupted run
 // resumes, and a completed run is not repeated.
 package backfill
@@ -39,8 +40,7 @@ const (
 type historyReader interface {
 	ListProjects(opt *gitlab.ListProjectsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Project, error]
 	ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVisibleEventsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ProjectEvent, error]
-	ListProjectPipelines(pid any, opt *gitlab.ListProjectPipelinesOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.PipelineInfo, error]
-	GetPipeline(pid any, pipeline int64, options ...gitlab.RequestOptionFunc) (*gitlab.Pipeline, error)
+	ListProjectPipelinesWithUser(fullPath string, projectID int64, filter *gitlabclient.PipelineFilter, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error]
 	ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.BasicMergeRequest, error]
 	ListReleases(pid any, opt *gitlab.ListReleasesOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Release, error]
 }

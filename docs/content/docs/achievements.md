@@ -103,7 +103,7 @@ GitLab has no user ID on a commit, only an author email, so the app reads each p
 
 A pipeline fixes the build when it passes on a branch whose previous pipeline to finish had failed. Canceled and skipped pipelines in between are passed over, since they say nothing either way. Retrying a failed pipeline into success does not count: a retry keeps the pipeline's ID, so the pipeline before it on the branch is the one it is judged against, and getting a flaky job through on its second try is not fixing anything.
 
-The live path asks GitLab how the previous pipeline ended each time one passes, one extra request per passing pipeline, as does reconciliation. The backfill walks a project's pipelines in order anyway, so it already knows. Within a bounded `BACKFILL_SINCE` window, a branch's first pipeline has no known predecessor and is not counted. It is credited to the author, but somebody else merged it, and a teammate merging your work at 3am is neither your active day nor your late night.
+The live path asks GitLab how the previous pipeline ended each time one passes, one extra request per passing pipeline. Reconciliation asks once per branch, however many of the branch's pipelines passed in its window. The backfill walks a project's pipelines in order anyway, so it already knows. Within a bounded `BACKFILL_SINCE` window, a branch's first pipeline has no known predecessor and is not counted. It is credited to the author, but somebody else merged it, and a teammate merging your work at 3am is neither your active day nor your late night.
 
 ## What is missing, and why
 
