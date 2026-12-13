@@ -21,8 +21,12 @@ COPY --from=web /web/dist ./web/dist
 ENV GO111MODULE=on \
     CGO_ENABLED=0
 
+# The build context differs from the commit (.dockerignore drops tracked
+# files), so Go would report the tag as vX.Y.Z+dirty; the version is passed in.
+ARG VERSION=
+
 RUN apk add --no-cache make git && \
-  make build
+  make build version="${VERSION}"
 
 FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS security_provider
 

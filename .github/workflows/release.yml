@@ -94,13 +94,21 @@ jobs:
         with:
           go-version: "1.27.5"
 
+      # Same check as release-oci: the tag ends up in the build command.
       - name: Build
         run: |
-          make build
+          set -euo pipefail
+          SEMVER='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$VERSION" =~ $SEMVER ]]; then
+            echo "::error::the release tag is not a semantic version (vMAJOR.MINOR.PATCH[-PRERELEASE])"
+            exit 1
+          fi
+          make build version="$VERSION"
           cp ./bin/gitlab-achievements ./gitlab-achievements_${{ matrix.os }}_${{ matrix.arch }}
         env:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
+          VERSION: ${{ github.ref_name }}
           CGO_ENABLED: 0
           GO111MODULE: on
 
@@ -183,6 +191,8 @@ jobs:
           file: Containerfile
           push: true
           sbom: true
+          build-args: |
+            VERSION=${{ env.VERSION }}
           labels: |
             org.opencontainers.image.title=${{ github.event.repository.name }}
             org.opencontainers.image.description=${{ github.event.repository.description }}

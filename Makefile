@@ -6,6 +6,10 @@ MAIN_FILE ?= .
 DOCKERFILE ?= Containerfile
 DOCKER_ENGINE ?= podman
 GO_BUILD_FLAGS ?= -buildvcs=true
+# Version stamped into the binary (make build version=v1.2.3). Unset, it is
+# read from the VCS build info at runtime.
+version ?=
+LDFLAGS ?= $(if $(version),-X github.com/boxboxjason/gitlab-achievements/cmd.version=$(version))
 CHART_DIR ?= chart
 # Placeholder values for the settings the chart requires, so it can be
 # rendered without a real instance behind it.
@@ -60,7 +64,7 @@ deps:
 # Build target
 build: deps
 	@echo "Building the binary..."
-	$(GO) build $(GO_BUILD_FLAGS) -o $(OUTPUT_DIR)/$(PROJECT_NAME) $(MAIN_FILE)
+	$(GO) build $(GO_BUILD_FLAGS) -ldflags '$(LDFLAGS)' -o $(OUTPUT_DIR)/$(PROJECT_NAME) $(MAIN_FILE)
 
 # Lint target
 lint: deps

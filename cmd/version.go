@@ -13,13 +13,13 @@ const shortHashLength = 7
 //	v1.2.3 (go: go1.26.5, built: 2026-02-22T20:00:00Z)
 //
 // Version resolution order:
-//  1. ldflags-injected version  (make build / make build version=x.y.z)
+//  1. ldflags-injected version  (make build version=vX.Y.Z, release builds)
 //  2. Module version from debug.ReadBuildInfo  (go install @vX.Y.Z)
 //  3. VCS commit hash from build settings  (local go build / go install @latest)
 //  4. "dev" as final fallback
 //
 // Build time resolution order:
-//  1. ldflags-injected buildTime  (make build)
+//  1. ldflags-injected buildTime
 //  2. vcs.time from build settings
 //  3. "unknown"
 func versionInfo() string {
