@@ -65,6 +65,8 @@ type marker struct {
 }
 
 // tierMarker returns the marker for a tier. Tiers number from 1.
+//
+// Proof: CAT-BADGE-1 in _proofs/Proofs/Catalog/Badge.lean.
 func tierMarker(tier int64) marker {
 	index := int(max(tier, 1) - 1)
 	band := min(index/pipsPerBand, len(tierBands)-1)

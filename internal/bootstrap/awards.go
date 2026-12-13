@@ -40,6 +40,8 @@ type AwardsReport struct {
 // on the next pass. Passes are serialized by db.AwardsLease and run under
 // the lease's context.
 // carrying on beside the new holder.
+//
+// Proof: AWARD-2, AWARD-3 in _proofs/Proofs/Bootstrap/Awards.lean.
 func ReconcileAwards(ctx context.Context, write achievementWriter, conn *gorm.DB) (AwardsReport, error) {
 	var report AwardsReport
 
@@ -140,6 +142,8 @@ func reconcileUserAwards(ctx context.Context, write achievementWriter, conn *gor
 
 // topTiers reports the highest tier a user has earned in each criteria,
 // whatever the awards' delivery status.
+//
+// Proof: AWARD-1 in _proofs/Proofs/Bootstrap/Awards.lean.
 func topTiers(awards []db.Award) map[string]int64 {
 	top := make(map[string]int64, len(awards))
 

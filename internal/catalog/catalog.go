@@ -159,6 +159,8 @@ func (e *Entry) AvatarKey() (string, error) {
 
 // V1 returns every achievement the app maintains, one Entry per tier of
 // each criteria.
+//
+// Proof: CAT-1, CAT-3, CAT-5 in _proofs/Proofs/Catalog/Tables.lean.
 func V1() []Entry {
 	entries := make([]Entry, 0, len(templates)*(maxTier+1))
 

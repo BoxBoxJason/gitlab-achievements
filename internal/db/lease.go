@@ -154,6 +154,8 @@ func waitForLease(ctx context.Context, conn *gorm.DB, name, owner string, opts L
 // takeLease makes one attempt at the lease, reporting whether this process
 // now holds it. It takes over an expired claim with a guarded UPDATE, or
 // creates the row; the unique index on Name decides concurrent inserts.
+//
+// Proof: LEASE-1 in _proofs/Proofs/Db/Lease.lean.
 func takeLease(ctx context.Context, conn *gorm.DB, name, owner string, ttl time.Duration) (bool, error) {
 	now := time.Now().UTC()
 

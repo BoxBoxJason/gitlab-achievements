@@ -14,6 +14,8 @@ import (
 
 // walkEvents replays a project's events oldest first, resuming from
 // the saved date cursor.
+//
+// Proof: BACK-3 in _proofs/Proofs/Sync/Backfill.lean.
 func (w *projectWalk) walkEvents(ctx context.Context) error {
 	opt := &gitlab.ListProjectVisibleEventsOptions{
 		ListOptions: gitlab.ListOptions{
@@ -148,6 +150,8 @@ func (w *projectWalk) listPipelines(ctx context.Context) ([]pipelineSummary, err
 
 // recordOutcome records a successful or failed pipeline as the latest
 // outcome on its ref.
+//
+// Proof: PIPE-2 in _proofs/Proofs/Sync/PipelineHistory.lean.
 func recordOutcome(outcomes map[string]gitlab.BuildStateValue, pipeline *gitlab.Pipeline) {
 	status := gitlab.BuildStateValue(pipeline.Status)
 	if status == gitlab.Success || status == gitlab.Failed {

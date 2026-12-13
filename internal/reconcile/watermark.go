@@ -46,6 +46,8 @@ func CompletedAt(conn *gorm.DB) (time.Time, bool, error) {
 // the last successful pass minus watermarkSlack when that is earlier. It
 // also returns the gap, how much the window was widened beyond the
 // look-back.
+//
+// Proof: REC-1 in _proofs/Proofs/Sync/Reconcile.lean.
 func window(conn *gorm.DB, startedAt time.Time, lookback time.Duration) (time.Time, time.Duration, error) {
 	since := startedAt.Add(-lookback)
 

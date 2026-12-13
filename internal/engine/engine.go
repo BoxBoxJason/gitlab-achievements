@@ -84,6 +84,8 @@ func (e *Engine) Stats() Stats {
 //
 // Untracked kinds, events without a valid actor and events from excluded
 // users are skipped without being recorded as processed.
+//
+// Proof: ENG-DEDUP-1, ENG-COUNT-2 in _proofs/Proofs/Engine/Counting.lean.
 func (e *Engine) Process(ctx context.Context, event *activity.Event) error {
 	criteria := criteriaFor(event.Kind)
 	if len(criteria) == 0 || event.ActorID <= 0 {

@@ -20,6 +20,8 @@ var errAwardMoved = errors.New("award changed under this pass")
 
 // transitionAward applies updates to award only if its row still holds the
 // status and GitLab ID this pass read, and returns errAwardMoved otherwise.
+//
+// Proof: AWARD-4 in _proofs/Proofs/Bootstrap/Awards.lean.
 func transitionAward(conn *gorm.DB, award *db.Award, updates map[string]any) error {
 	result := conn.Model(award).
 		Where("status = ? AND git_lab_user_achievement_id = ?", award.Status, award.GitLabUserAchievementID).

@@ -38,6 +38,8 @@ func earnedExp(txn *gorm.DB, userID int64) (int64, error) {
 
 // persistExp stores a user's EXP total computed from their awards, as a
 // subquery of the UPDATE, and returns it.
+//
+// Proof: ENG-EXP-1 in _proofs/Proofs/Engine/Exp.lean.
 func persistExp(txn *gorm.DB, userID int64) (int64, error) {
 	err := txn.Model(&db.User{}).
 		Where(&db.User{ID: userID}).

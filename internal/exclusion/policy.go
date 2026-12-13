@@ -94,6 +94,8 @@ func NewPolicy(excludeBots bool, users []string, pattern string) (Policy, error)
 
 // Decide returns why subject is excluded, or Included. An opt-out takes
 // precedence over every other reason.
+//
+// Proof: EXCL-1 in _proofs/Proofs/Exclusion/Policy.lean.
 func (p Policy) Decide(subject Subject) Reason {
 	if subject.OptedOut {
 		return OptedOut

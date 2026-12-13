@@ -123,6 +123,8 @@ func pushActivities(event *gitlab.ProjectEvent, base *activity.Event) []activity
 
 // pushDedupKey builds the key the webhook path derives for the same push.
 // A ref that is already fully qualified is kept as is.
+//
+// Proof: KEY-3 in _proofs/Proofs/Events/DedupKeys.lean.
 func pushDedupKey(event *gitlab.ProjectEvent) string {
 	prefix, keyKind := branchRefPrefix, "push"
 	if event.PushData.RefType == refTypeTag {

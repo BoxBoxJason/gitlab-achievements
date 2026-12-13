@@ -38,6 +38,8 @@ func (c *ReadClient) LastPipelineOutcome(pid any, ref string, beforeID int64, op
 // LastPipelineOutcomes is LastPipelineOutcome for several pipelines of the
 // same ref, answered from one newest-first listing of the ref. IDs without
 // a finished predecessor are absent from the result.
+//
+// Proof: PIPE-1 in _proofs/Proofs/Sync/PipelineHistory.lean.
 func (c *ReadClient) LastPipelineOutcomes(pid any, ref string, beforeIDs []int64, options ...gitlab.RequestOptionFunc) (map[int64]gitlab.BuildStateValue, error) {
 	outcomes := make(map[int64]gitlab.BuildStateValue, len(beforeIDs))
 	if len(beforeIDs) == 0 {

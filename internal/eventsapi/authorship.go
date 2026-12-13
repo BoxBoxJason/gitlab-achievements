@@ -102,6 +102,8 @@ func NewCounter(emails EmailSource, commits CommitSource, opts ...CounterOption)
 // commits are checked. A pusher or commits GitLab no longer has count
 // zero, as do commits the read token may not list. Emails the write token
 // may not read are left out.
+//
+// Proof: AUTH-1 in _proofs/Proofs/Events/Authorship.lean.
 func (c *Counter) Authored(ctx context.Context, push *Push) (int64, error) {
 	return c.countAuthored(ctx, push, c.authorEmails)
 }

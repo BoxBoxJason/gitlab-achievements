@@ -188,6 +188,8 @@ func (r *runner) flush() error {
 // flushLocked drops the cursors of in-flight projects this run listed past
 // without walking, advances the watermark, and persists the progress. r.mu
 // must be held.
+//
+// Proof: BACK-1, BACK-2 in _proofs/Proofs/Sync/Backfill.lean.
 func (r *runner) flushLocked() error {
 	r.sinceFlush = 0
 

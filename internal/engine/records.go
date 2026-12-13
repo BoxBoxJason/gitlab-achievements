@@ -144,6 +144,8 @@ func setCounter(txn *gorm.DB, userID int64, criteriaKey string, value int64) err
 // awardReachedTiers records a pending award for every criteriaKey tier whose
 // threshold count reaches and that the user does not hold yet. It returns
 // how many awards were recorded.
+//
+// Proof: ENG-AWARD-1 in _proofs/Proofs/Engine/Counting.lean.
 func awardReachedTiers(txn *gorm.DB, userID int64, criteriaKey string, count int64, occurredAt time.Time) (int, error) {
 	held := txn.Model(&db.Award{}).
 		Select("1").

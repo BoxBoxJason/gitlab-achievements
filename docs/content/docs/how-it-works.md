@@ -63,6 +63,10 @@ Nothing is stored on the GitLab side except the achievements and the awards them
 
 The schema is created and migrated at startup, so an empty database is all you have to provide.
 
+## Invariants
+
+Implicit invariants behind this design are stated and proven in Lean 4. See the [invariant index](https://github.com/BoxBoxJason/gitlab-achievements/tree/main/_proofs).
+
 ## Run one of them
 
 The app is a singleton. One process registers the instance's webhooks, runs the hourly sweeps, walks history, and re-reads recent activity daily. A second replica would do all four again against the same GitLab, with two writers racing over the same rows for no benefit.

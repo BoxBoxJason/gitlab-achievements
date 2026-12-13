@@ -1,6 +1,8 @@
 package eventsapi
 
 // maxHeap is a binary heap of items, the item with the highest key on top.
+//
+// Proof: HEAP-1, HEAP-2, HEAP-3 in _proofs/Proofs/Events/MaxHeap.lean.
 type maxHeap[T any] struct {
 	key   func(T) int64
 	items []T

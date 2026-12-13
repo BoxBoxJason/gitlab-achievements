@@ -129,6 +129,8 @@ func normalizeDiscussion(discussion *gitlab.Discussion, projectID int64, receive
 
 // lastResolvedNote returns the resolvable note resolved last, or nil when
 // there is none or any resolvable note is still open.
+//
+// Proof: HOOK-DISC-1 in _proofs/Proofs/Webhook/Discussions.lean.
 func lastResolvedNote(notes []*gitlab.Note) *gitlab.Note {
 	var last *gitlab.Note
 

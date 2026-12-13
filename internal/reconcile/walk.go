@@ -16,6 +16,8 @@ import (
 // walkProjectEvents re-reads a project's events over the window. The
 // day-granular after filter is set a day early, and dated events before
 // the window are skipped.
+//
+// Proof: REC-5 in _proofs/Proofs/Sync/Reconcile.lean.
 func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 	after := gitlab.ISOTime(r.since.AddDate(0, 0, -1))
 
