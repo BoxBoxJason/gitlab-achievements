@@ -41,4 +41,17 @@ def sync (catalog : Nat → Nat) (changed : Bool) (s : State) : State :=
 /-- **ENG-EXP-3.** A pass that reports the change it made leaves totals accurate. -/
 theorem sync_accurate (catalog s) : Accurate (sync catalog true s) := rfl
 
+/--
+`forget`: one transaction deleting the awards of tier `d` and recomputing the
+holder's total.
+-/
+def forget (s : State) (d : Nat) : State :=
+  if d ∈ s.held then recompute { s with held := s.held.filter (· ≠ d) } else s
+
+/-- **ENG-EXP-5.** Removing an achievement keeps the stored total accurate. -/
+theorem removal_accurate (s d) (h : Accurate s) : Accurate (forget s d) := by
+  unfold forget; split
+  · exact recompute_accurate _
+  · exact h
+
 end Proofs.Engine.Exp

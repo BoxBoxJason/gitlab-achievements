@@ -213,7 +213,7 @@ func TestRemoveAchievements_WithoutSweepIgnoresUnrecordedAchievements(t *testing
 	}
 }
 
-func TestRemoveAchievements_DeletesTheirAwards(t *testing.T) {
+func TestRemoveAchievements_DeletesTheirAwardsAndEXP(t *testing.T) {
 	t.Parallel()
 
 	conn, write := createdAchievements(t)
@@ -225,7 +225,7 @@ func TestRemoveAchievements_DeletesTheirAwards(t *testing.T) {
 		t.Fatalf("failed to load a definition: %v", err)
 	}
 
-	user := appdb.User{Username: "alice", GitLabUserID: 42}
+	user := appdb.User{Username: "alice", GitLabUserID: 42, ExpTotal: 7}
 
 	err = conn.Create(&user).Error
 	if err != nil {
@@ -247,5 +247,10 @@ func TestRemoveAchievements_DeletesTheirAwards(t *testing.T) {
 	err = conn.Model(&appdb.Award{}).Count(&awards).Error
 	if err != nil || awards != 0 {
 		t.Errorf("expected no awards left, got %d (%v)", awards, err)
+	}
+
+	err = conn.First(&user).Error
+	if err != nil || user.ExpTotal != 0 {
+		t.Errorf("expected no EXP left, got %d (%v)", user.ExpTotal, err)
 	}
 }

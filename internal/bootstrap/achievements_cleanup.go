@@ -13,6 +13,7 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/catalog"
 	"github.com/boxboxjason/gitlab-achievements/internal/config"
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
+	"github.com/boxboxjason/gitlab-achievements/internal/engine"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
@@ -182,8 +183,10 @@ func (c *achievementCleanup) remove(ctx context.Context, achievementID int64, na
 	return c.forget(achievementID)
 }
 
-// forget deletes the row of an achievement and its awards.
+// forget deletes the row of an achievement and its awards, and recomputes the
+// EXP total of everyone who held one.
 //
+// Proof: ENG-EXP-5 in _proofs/Proofs/Engine/Exp.lean.
 // Proof: DB-CASCADE-1 in _proofs/Proofs/Db/Cascade.lean.
 func (c *achievementCleanup) forget(achievementID int64) error {
 	err := c.conn.Transaction(func(txn *gorm.DB) error {
@@ -191,12 +194,31 @@ func (c *achievementCleanup) forget(achievementID int64) error {
 			Select("id").
 			Where("git_lab_achievement_id = ?", achievementID)
 
-		err := txn.Where("achievement_definition_id IN (?)", definition).Delete(&db.Award{}).Error
+		var holders []int64
+
+		err := txn.Model(&db.Award{}).Where("achievement_definition_id IN (?)", definition).Pluck("user_id", &holders).Error
+		if err != nil {
+			return fmt.Errorf("failed to list who holds it: %w", err)
+		}
+
+		err = txn.Where("achievement_definition_id IN (?)", definition).Delete(&db.Award{}).Error
 		if err != nil {
 			return fmt.Errorf("failed to delete its awards: %w", err)
 		}
 
-		return txn.Where("git_lab_achievement_id = ?", achievementID).Delete(&db.AchievementDefinition{}).Error
+		err = txn.Where("git_lab_achievement_id = ?", achievementID).Delete(&db.AchievementDefinition{}).Error
+		if err != nil {
+			return fmt.Errorf("failed to delete its definition: %w", err)
+		}
+
+		for _, userID := range holders {
+			_, err = engine.RecomputeEXP(txn.Statement.Context, txn, userID)
+			if err != nil {
+				return fmt.Errorf("failed to recompute a holder's EXP total: %w", err)
+			}
+		}
+
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("failed to forget achievement %d: %w", achievementID, err)
