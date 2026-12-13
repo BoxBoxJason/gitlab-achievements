@@ -22,6 +22,7 @@ make lint              # golangci-lint, including gosec
 make dependency-check  # known CVEs in dependencies
 make package           # container image
 make helm/lint         # lint and render the Helm chart
+make proofs            # invariant proofs, see _proofs/README.md
 make web/dev           # the frontend on fixture data, http://localhost:5173
 make web/test          # frontend type check and unit tests
 make build/all         # the frontend, then the binary embedding it

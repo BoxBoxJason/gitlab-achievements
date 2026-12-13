@@ -38,6 +38,8 @@ type dayUpdate struct {
 // updatedDayTotals returns the user's day totals after change to the day
 // set, derived from the stored day counters. When one of the counters is
 // missing, the totals are recomputed from the whole set.
+//
+// Proof: ENG-STREAK-1 in _proofs/Proofs/Engine/Streak.lean.
 func updatedDayTotals(txn *gorm.DB, userID int64, date string, change dayChange) (dayUpdate, error) {
 	var counters []db.ProgressCounter
 
@@ -179,6 +181,8 @@ func consecutiveDays(txn *gorm.DB, userID int64, day time.Time, step, longest in
 
 // longRun measures a run of between runWindow and longest active days next
 // to day: whole when all longest days are active, else by bisection.
+//
+// Proof: ENG-STREAK-3, ENG-STREAK-4 in _proofs/Proofs/Engine/Streak.lean.
 func longRun(txn *gorm.DB, userID int64, day time.Time, step, longest int) (int64, error) {
 	complete, err := spanComplete(txn, userID, day, step, longest)
 	if err != nil || complete {

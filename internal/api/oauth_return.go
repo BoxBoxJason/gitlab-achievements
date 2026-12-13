@@ -36,6 +36,8 @@ func (f *oauthFlow) stashedReturnTo(req *http.Request) string {
 // returnTo validates where a browser may be sent after logging in: a path
 // on this app, or a URL on an allowed origin. Protocol-relative and
 // backslash forms are refused. It returns "" for an empty raw.
+//
+// Proof: REDIR-1 in _proofs/Proofs/Api/ReturnTo.lean.
 func (f *oauthFlow) returnTo(raw string) (string, error) {
 	if raw == "" {
 		return "", nil

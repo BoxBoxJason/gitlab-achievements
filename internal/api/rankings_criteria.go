@@ -116,6 +116,8 @@ func definitionsOf(txn *gorm.DB, criteriaKey string) ([]db.AchievementDefinition
 
 // tierReached returns the highest tier count reaches among definitions,
 // which are sorted by threshold.
+//
+// Proof: RANK-3 in _proofs/Proofs/Api/Ranking.lean.
 func tierReached(definitions []db.AchievementDefinition, count int64) int64 {
 	var tier int64
 

@@ -89,6 +89,10 @@ test: deps
 	@echo "Coverage report generated: codequality/coverage.html"
 
 
+# Build the invariant proofs, see _proofs/README.md
+proofs:
+	./_proofs/check.sh
+
 # Regenerate the documentation pages derived from the CLI definition (docs/content/docs/cli-reference.md).
 # `make test` fails when the committed page is stale.
 docs-generate:
@@ -132,4 +136,4 @@ helm/docs:
 	helm-docs --chart-search-root $(CHART_DIR)
 
 # Phony targets
-.PHONY: deps build build/all lint vulncheck dependency-check test docs-generate docs docs-serve package helm/lint helm/template helm/docs web/deps web/build web/test web/dev
+.PHONY: deps build build/all lint vulncheck dependency-check test proofs docs-generate docs docs-serve package helm/lint helm/template helm/docs web/deps web/build web/test web/dev

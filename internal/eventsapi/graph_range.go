@@ -15,6 +15,8 @@ const (
 //
 // Commits are visited by decreasing generation, so every descendant of a
 // commit is visited before it and its flags are final when it is visited.
+//
+// Proof: GRAPH-1 in _proofs/Proofs/Events/CommitGraph.lean.
 func (g *commitGraph) rangeEmails(before, after string, limit int) ([]string, bool) {
 	if before == after {
 		return nil, true
@@ -115,6 +117,8 @@ func (w *rangeWalk) reach(sha string, flags uint8) bool {
 // the frontier of commits not yet listed. It reports false when two commits
 // on the frontier share a commit date, since their order is then git's
 // choice, or when the walk meets a commit the graph does not hold.
+//
+// Proof: NEWEST-1 in _proofs/Proofs/Events/NewestCommits.lean.
 func (g *commitGraph) newestEmails(after string, limit int) ([]string, bool) {
 	if _, ok := g.commits[after]; !ok {
 		return nil, false

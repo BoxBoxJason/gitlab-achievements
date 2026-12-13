@@ -73,6 +73,8 @@ func fetchCommitGraph(ctx context.Context, source GraphSource, projectID int64, 
 
 // computeGenerations sets every commit's generation and incomplete flag,
 // walking parents first without recursion.
+//
+// Proof: GRAPH-4 in _proofs/Proofs/Events/CommitGraph.lean.
 func (g *commitGraph) computeGenerations() {
 	type frame struct {
 		sha    string

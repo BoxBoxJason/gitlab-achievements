@@ -75,6 +75,8 @@ func clockWindowOf(occurredAt time.Time) clockWindow {
 // recordActivityDay marks the day occurredAt falls on as active for the
 // user, setting its night-owl and early-bird flags as needed. It reports
 // what changed in the stored day set. A zero occurredAt is ignored.
+//
+// Proof: ENG-DAYS-1, ENG-DAYS-3 in _proofs/Proofs/Engine/DayFlags.lean.
 func recordActivityDay(txn *gorm.DB, userID int64, occurredAt time.Time) (dayChange, error) {
 	if occurredAt.IsZero() {
 		return dayChange{}, nil
@@ -129,6 +131,8 @@ func latchClockWindow(txn *gorm.DB, day *db.ActivityDay, window clockWindow) (da
 
 // computeDayTotals reduces a user's whole activity-day set to the values of
 // the day-derived criteria. The streak is the longest run of consecutive days.
+//
+// Proof: ENG-STREAK-2 in _proofs/Proofs/Engine/Streak.lean.
 func computeDayTotals(txn *gorm.DB, userID int64) (dayTotals, error) {
 	var days []db.ActivityDay
 

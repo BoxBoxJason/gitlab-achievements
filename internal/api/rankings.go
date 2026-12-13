@@ -198,6 +198,8 @@ func (s *store) periodLeaderboard(ctx context.Context, slice page, since time.Ti
 
 // rankOf returns user's position on the all-time leaderboard, ordered as
 // allTimeLeaderboard orders it.
+//
+// Proof: RANK-1, RANK-2 in _proofs/Proofs/Api/Ranking.lean.
 func rankOf(txn *gorm.DB, user *db.User) (int, error) {
 	var ahead int64
 

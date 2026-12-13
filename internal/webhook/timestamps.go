@@ -73,6 +73,8 @@ const maxActionSkew = time.Hour
 // parseActionTime parses the timestamp of the action a delivery reports,
 // falling back to receivedAt when it is unparsable or further than
 // maxActionSkew from it, since such timestamps can be set through the API.
+//
+// Proof: HOOK-TIME-1 in _proofs/Proofs/Webhook/Timestamps.lean.
 func parseActionTime(raw string, receivedAt time.Time) time.Time {
 	parsed, ok := parseTimestamp(raw)
 	if !ok {
