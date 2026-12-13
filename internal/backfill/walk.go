@@ -28,7 +28,7 @@ func (w *projectWalk) walkEvents(ctx context.Context) error {
 	floor := w.cursor.eventsFloor(w.owner.opts.Since)
 	if !floor.IsZero() {
 		// The after filter is exclusive and day-granular.
-		after := gitlab.ISOTime(floor.AddDate(0, 0, -1))
+		after := gitlab.ISOTime(floor.UTC().AddDate(0, 0, -1))
 		opt.After = &after
 	}
 

@@ -62,7 +62,8 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | HOOK-DISC-1 | A discussion counts when fully resolved, for its last resolver. |
 | QUEUE-1, 2 | The queue loses nothing, including activity accepted while it shuts down. |
 | REC-1, 2 | A pass reaches back over the look-back and the last success; on-time passes overlap. |
-| REC-3, 5 | A fatal failure holds the watermark; in UTC the `after` date covers the window. |
+| REC-3 | A fatal failure holds the watermark. |
+| REC-5, 6 | The events `after` date covers the window in any server time zone. |
 | REC-4 | A skipped project phase is retried from where it stopped. |
 | BACK-1, 2, 3 | The resume watermark skips only finished projects, never regresses; all since `BACKFILL_SINCE` is walked. |
 | PIPE-1, 2 | The resumed history scan is exact; both lookups agree within 50 pipelines. |
