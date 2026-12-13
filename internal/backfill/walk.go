@@ -87,8 +87,7 @@ func (w *projectWalk) advanceEventsCursor(event *gitlab.ProjectEvent) {
 
 // walkPipelines replays a project's pipelines in ID order,
 // resuming after the saved pipeline ID. The latest outcome per ref is
-// tracked to detect build fixes; a ref's first pipeline in the window is
-// never a fix.
+// tracked to detect build fixes.
 func (w *projectWalk) walkPipelines(ctx context.Context) error {
 	pipelines, err := w.listPipelines(ctx)
 	if err != nil {
@@ -107,6 +106,13 @@ func (w *projectWalk) walkPipelines(ctx context.Context) error {
 			continue
 		}
 
+		if previous == "" {
+			previous, err = w.outcomeBeforeSince(ctx, pipeline)
+			if err != nil {
+				return err
+			}
+		}
+
 		err = w.owner.process(ctx, append(eventsapi.NormalizePipeline(pipeline), eventsapi.NormalizePipelineFix(pipeline, previous)...))
 		if err != nil {
 			return err
@@ -121,6 +127,24 @@ func (w *projectWalk) walkPipelines(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// outcomeBeforeSince asks how the ref's build stood before a passing pipeline
+// whose predecessor BACKFILL_SINCE left out of the walk. It is empty for any
+// other pipeline.
+//
+// Proof: PIPE-4 in _proofs/Proofs/Sync/PipelineHistory.lean.
+func (w *projectWalk) outcomeBeforeSince(ctx context.Context, pipeline *gitlab.Pipeline) (gitlab.BuildStateValue, error) {
+	if w.owner.opts.Since.IsZero() || pipeline.Ref == "" || gitlab.BuildStateValue(pipeline.Status) != gitlab.Success {
+		return "", nil
+	}
+
+	outcomes, err := w.owner.read.LastPipelineOutcomes(w.id, pipeline.Ref, []int64{pipeline.ID}, gitlab.WithContext(ctx))
+	if err != nil {
+		return "", fmt.Errorf("failed to look up the pipeline before %d in project %d: %w", pipeline.ID, w.id, err)
+	}
+
+	return outcomes[pipeline.ID], nil
 }
 
 // listPipelines returns summaries of the project's pipelines created since

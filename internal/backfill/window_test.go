@@ -3,6 +3,7 @@ package backfill
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -230,5 +231,29 @@ func TestRun_CountsNoEventBeforeSince(t *testing.T) {
 
 	if len(processor.events) != 0 {
 		t.Errorf("expected nothing counted, got %+v", processor.events)
+	}
+}
+
+func TestRun_CountsAFixWhoseFailurePredatesSince(t *testing.T) {
+	t.Parallel()
+
+	read := oneProjectInstance()
+	read.events = nil
+	read.pipelines[1][0].Ref = "main"
+	read.previous = map[int64]gitlab.BuildStateValue{500: gitlab.Failed}
+	processor := &recorder{}
+
+	since := time.Date(2024, time.May, 3, 0, 0, 0, 0, time.UTC)
+
+	_, err := Run(t.Context(), read, testConn(t), processor, &Options{Since: since})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	fixed := slices.ContainsFunc(processor.events, func(event activity.Event) bool {
+		return event.Kind == activity.KindPipelineFixed
+	})
+	if !fixed {
+		t.Errorf("expected the passing pipeline to count as a fix, got %+v", processor.events)
 	}
 }
