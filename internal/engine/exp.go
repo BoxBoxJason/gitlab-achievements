@@ -24,16 +24,15 @@ func heldExp(txn *gorm.DB, userID int64) *gorm.DB {
 		Where("id IN (?)", held)
 }
 
-// earnedExp returns a user's EXP total computed from their awards.
-func earnedExp(txn *gorm.DB, userID int64) (int64, error) {
-	var total int64
+// heldExpOfRow is heldExp correlated with the users row being queried.
+func heldExpOfRow(txn *gorm.DB) *gorm.DB {
+	held := txn.Model(&db.Award{}).
+		Select("achievement_definition_id").
+		Where("awards.user_id = users.id")
 
-	err := heldExp(txn, userID).Scan(&total).Error
-	if err != nil {
-		return 0, fmt.Errorf("failed to total EXP for user %d: %w", userID, err)
-	}
-
-	return total, nil
+	return txn.Model(&db.AchievementDefinition{}).
+		Select(expSumExpression).
+		Where("id IN (?)", held)
 }
 
 // persistExp stores a user's EXP total computed from their awards, as a
@@ -64,39 +63,26 @@ func RecomputeEXP(ctx context.Context, conn *gorm.DB, userID int64) (int64, erro
 	return persistExp(conn.WithContext(ctx), userID)
 }
 
-// RecomputeAll recomputes every user's EXP total from the awards they hold
-// and returns how many stored totals were corrected.
+// RecomputeAll recomputes the EXP total of every user whose stored total
+// differs from what their awards are worth, and returns how many it corrected.
 func RecomputeAll(ctx context.Context, conn *gorm.DB) (int, error) {
 	txn := conn.WithContext(ctx)
 
-	var users []db.User
+	var drifted []int64
 
-	err := txn.Find(&users).Error
+	err := txn.Model(&db.User{}).
+		Where("exp_total <> (?)", heldExpOfRow(txn)).
+		Pluck("id", &drifted).Error
 	if err != nil {
-		return 0, fmt.Errorf("failed to load users for EXP recomputation: %w", err)
+		return 0, fmt.Errorf("failed to find users with a stale EXP total: %w", err)
 	}
 
-	var corrected int
-
-	for i := range users {
-		user := &users[i]
-
-		total, earnedErr := earnedExp(txn, user.ID)
-		if earnedErr != nil {
-			return corrected, earnedErr
-		}
-
-		if user.ExpTotal == total {
-			continue
-		}
-
-		_, err = persistExp(txn, user.ID)
+	for corrected, userID := range drifted {
+		_, err = persistExp(txn, userID)
 		if err != nil {
 			return corrected, err
 		}
-
-		corrected++
 	}
 
-	return corrected, nil
+	return len(drifted), nil
 }
