@@ -33,13 +33,18 @@ def recompute (s : State) : State := { s with stored := earned s }
 
 theorem recompute_accurate (s) : Accurate (recompute s) := rfl
 
-/-- One definition-sync pass: rewrite rewards, then recompute only if a row changed. -/
-def sync (catalog : Nat → Nat) (changed : Bool) (s : State) : State :=
-  let s' := { s with reward := catalog }
-  if changed then recompute s' else s'
+/-- One definition-sync pass: rewrite rewards, then recompute. -/
+def sync (catalog : Nat → Nat) (s : State) : State := recompute { s with reward := catalog }
 
-/-- **ENG-EXP-3.** A pass that reports the change it made leaves totals accurate. -/
-theorem sync_accurate (catalog s) : Accurate (sync catalog true s) := rfl
+/-- **ENG-EXP-3.** A completed pass leaves totals accurate. -/
+theorem sync_accurate (catalog s) : Accurate (sync catalog s) := rfl
+
+/--
+**ENG-EXP-4.** A pass that saves new rewards and stops before recomputing is
+repaired by the next one, although that one changes no reward.
+-/
+theorem interrupted_sync_repaired (s : State) (catalog : Nat → Nat) :
+    Accurate (sync catalog { s with reward := catalog }) := rfl
 
 /--
 `forget`: one transaction deleting the awards of tier `d` and recomputing the

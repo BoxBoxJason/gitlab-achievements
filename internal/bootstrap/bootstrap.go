@@ -29,8 +29,7 @@ type Client struct {
 type Report struct {
 	Achievements AchievementsReport
 	NamespaceID  int64
-	// ExpTotalsCorrected counts users whose stored EXP total was corrected
-	// after a definition's reward changed.
+	// ExpTotalsCorrected counts users whose stored EXP total was corrected.
 	ExpTotalsCorrected int
 }
 
@@ -55,7 +54,7 @@ func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config)
 		return nil, fmt.Errorf("failed to sync achievement definitions: %w", err)
 	}
 
-	corrected, err := repairExpTotals(ctx, conn, achievements)
+	corrected, err := repairExpTotals(ctx, conn)
 	if err != nil {
 		return nil, err
 	}
@@ -67,16 +66,14 @@ func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config)
 	}, nil
 }
 
-// repairExpTotals recomputes every user's EXP total when the definition
-// sync updated or recreated a definition.
-func repairExpTotals(ctx context.Context, conn *gorm.DB, achievements AchievementsReport) (int, error) {
-	if achievements.Updated == 0 && achievements.Recreated == 0 {
-		return 0, nil
-	}
-
+// repairExpTotals corrects every stored EXP total that differs from what the
+// user's awards are worth.
+//
+// Proof: ENG-EXP-4 in _proofs/Proofs/Engine/Exp.lean.
+func repairExpTotals(ctx context.Context, conn *gorm.DB) (int, error) {
 	corrected, err := engine.RecomputeAll(ctx, conn)
 	if err != nil {
-		return 0, fmt.Errorf("failed to recompute EXP totals after a catalog change: %w", err)
+		return 0, fmt.Errorf("failed to recompute EXP totals: %w", err)
 	}
 
 	return corrected, nil
@@ -86,8 +83,7 @@ func repairExpTotals(ctx context.Context, conn *gorm.DB, achievements Achievemen
 type HourlyReport struct {
 	Achievements AchievementsReport
 	Awards       AwardsReport
-	// ExpTotalsCorrected counts users whose stored EXP total was corrected
-	// after a definition's reward changed.
+	// ExpTotalsCorrected counts users whose stored EXP total was corrected.
 	ExpTotalsCorrected int
 }
 
@@ -127,7 +123,7 @@ func reconcileDefinitions(ctx context.Context, write achievementWriter, conn *go
 		return AchievementsReport{}, 0, fmt.Errorf("failed to reconcile achievement definitions: %w", err)
 	}
 
-	corrected, err := repairExpTotals(ctx, conn, achievements)
+	corrected, err := repairExpTotals(ctx, conn)
 	if err != nil {
 		return AchievementsReport{}, 0, err
 	}

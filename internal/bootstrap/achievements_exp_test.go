@@ -125,12 +125,12 @@ func TestRepairExpTotals_RebuildsHoldersAfterARetune(t *testing.T) {
 
 	// The retune pays more for a tier alice already holds. She earns
 	// nothing new, so only the sweep can bring her total along.
-	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(70))
+	_, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(70))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	corrected, err := repairExpTotals(t.Context(), conn, report)
+	corrected, err := repairExpTotals(t.Context(), conn)
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -159,12 +159,12 @@ func TestRepairExpTotals_BuildsTotalsOnTheUpgradeThatIntroducedExp(t *testing.T)
 
 	user := awardTo(t, conn, "alice", 100, 0)
 
-	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7))
+	_, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	corrected, err := repairExpTotals(t.Context(), conn, report)
+	corrected, err := repairExpTotals(t.Context(), conn)
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -175,44 +175,6 @@ func TestRepairExpTotals_BuildsTotalsOnTheUpgradeThatIntroducedExp(t *testing.T)
 
 	if got := expTotalOf(t, conn, user.ID); got != 7 {
 		t.Errorf("expected alice to be paid 7 EXP for the tier she already held, got %d", got)
-	}
-}
-
-func TestRepairExpTotals_SkipsTheSweepWhenNothingChanged(t *testing.T) {
-	t.Parallel()
-
-	conn := testConn(t)
-	write := &fakeAchievementWriter{}
-
-	if _, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7)); err != nil {
-		t.Fatalf("expected no error seeding, got: %v", err)
-	}
-
-	// A total that is wrong for reasons the catalog knows nothing about is
-	// deliberately left alone: the sweep is the retune's repair, not a
-	// periodic audit of every user on the instance.
-	user := awardTo(t, conn, "alice", 100, 999)
-
-	report, err := ReconcileAchievements(t.Context(), write, conn, 42, "achievements", expEntry(7))
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if report.Unchanged != 1 {
-		t.Fatalf("expected the repeat run to change nothing, got %+v", report)
-	}
-
-	corrected, err := repairExpTotals(t.Context(), conn, report)
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if corrected != 0 {
-		t.Errorf("expected no sweep on an unchanged catalog, got %d corrections", corrected)
-	}
-
-	if got := expTotalOf(t, conn, user.ID); got != 999 {
-		t.Errorf("expected the total to be left untouched, got %d", got)
 	}
 }
 
@@ -253,5 +215,27 @@ func TestReconcileAchievements_RecreatedEntryKeepsItsExpReward(t *testing.T) {
 
 	if recreated.ExpReward != 7 {
 		t.Errorf("expected the recreated definition to keep its 7 EXP, got %d", recreated.ExpReward)
+	}
+}
+
+func TestRepairExpTotals_CorrectsATotalNoDefinitionChangeExplains(t *testing.T) {
+	t.Parallel()
+
+	conn := testConn(t)
+	user := appdb.User{Username: "alice", GitLabUserID: 42, ExpTotal: 9}
+
+	err := conn.Create(&user).Error
+	if err != nil {
+		t.Fatalf("failed to seed a user: %v", err)
+	}
+
+	corrected, err := repairExpTotals(t.Context(), conn)
+	if err != nil || corrected != 1 {
+		t.Fatalf("expected one total corrected, got %d (%v)", corrected, err)
+	}
+
+	err = conn.First(&user).Error
+	if err != nil || user.ExpTotal != 0 {
+		t.Errorf("expected the total recomputed, got %d (%v)", user.ExpTotal, err)
 	}
 }
