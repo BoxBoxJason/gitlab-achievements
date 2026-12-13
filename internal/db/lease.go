@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -158,7 +159,7 @@ func waitForLease(ctx context.Context, conn *gorm.DB, name, owner string, opts L
 // now holds it. It takes over an expired claim with a guarded UPDATE, or
 // creates the row; the unique index on Name decides concurrent inserts.
 //
-// Proof: LEASE-1 in _proofs/Proofs/Db/Lease.lean.
+// Proof: LEASE-1, LEASE-5 in _proofs/Proofs/Db/Lease.lean.
 func takeLease(ctx context.Context, conn *gorm.DB, name, owner string, ttl time.Duration) (bool, error) {
 	now := time.Now().UTC()
 
@@ -174,18 +175,28 @@ func takeLease(ctx context.Context, conn *gorm.DB, name, owner string, ttl time.
 		return true, nil
 	}
 
-	// No expired claim to take over: try to create the row. A unique index
-	// collision means another process holds it; the logger is silenced for
-	// this expected failure.
-	err := conn.WithContext(ctx).
+	// No expired claim to take over: try to create the row, silently, as a
+	// unique index collision only means another process holds it.
+	insertErr := conn.WithContext(ctx).
 		Session(&gorm.Session{Logger: logger.Discard}).
 		Create(&Lease{
 			Name:      name,
 			Owner:     owner,
 			ExpiresAt: now.Add(ttl),
 		}).Error
+	if insertErr == nil {
+		return true, nil
+	}
 
-	return err == nil, nil
+	// Rows are never deleted, so a collision leaves one behind.
+	var rows int64
+
+	err := conn.WithContext(ctx).Model(&Lease{}).Where("name = ?", name).Count(&rows).Error
+	if err != nil || rows == 0 {
+		return false, fmt.Errorf("failed to create the %q lease: %w", name, errors.Join(insertErr, err))
+	}
+
+	return false, nil
 }
 
 // renewLease renews the claim until ctx ends, and calls lost if another
