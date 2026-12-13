@@ -151,4 +151,22 @@ theorem held_nodup (defs : List Tier) (hn : (defs.map Tier.id).Nodup) (s e)
     obtain ⟨t, _, e1, _, _, e4⟩ := mem_reached.1 hb
     exact e4 (e1 ▸ eq ▸ ha)
 
+/-! ## Catalog changes -/
+
+/-- `AwardReached`: every participating counter awards what it reaches. -/
+def catchUp (defs : List Tier) (s : State) : State :=
+  { s with held := s.held ++
+      (defs.filter fun t => t.threshold ≤ s.counter t.criteria ∧ t.id ∉ s.held).map Tier.id }
+
+/--
+**ENG-AWARD-3.** After the pass every reached tier is held, whatever definitions
+the state was built under.
+-/
+theorem catchUp_complete (defs s) (t : Tier) (ht : t ∈ defs)
+    (reached : t.threshold ≤ s.counter t.criteria) : t.id ∈ (catchUp defs s).held := by
+  by_cases h : t.id ∈ s.held
+  · exact List.mem_append_left _ h
+  · refine List.mem_append_right _ (List.mem_map.2 ⟨t, List.mem_filter.2 ⟨ht, ?_⟩, rfl⟩)
+    simp [reached, h]
+
 end Proofs.Engine.Counting

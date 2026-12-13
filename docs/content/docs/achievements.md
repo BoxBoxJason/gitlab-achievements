@@ -53,7 +53,7 @@ Every tier is worth EXP on one curve shared by the whole catalog: **1, 3, 5, 10,
 
 A user's total is written to their row in the same transaction that records the award, so a crash cannot leave somebody holding a tier they were not paid for.
 
-The total is derived, not accumulated. It is always recomputed as the sum of what the tiers a user holds are worth, which is what makes three otherwise awkward things safe: a backfill awarding tiers in arbitrary order, a catalog retune changing what an old tier pays, and withdrawing a superseded tier from GitLab. None of them can drift the number. Every bootstrap and reconciliation pass re-derives any total that no longer matches, including one left by a pass that was interrupted.
+The total is derived, not accumulated. It is always recomputed as the sum of what the tiers a user holds are worth, which is what makes three otherwise awkward things safe: a backfill awarding tiers in arbitrary order, a catalog retune changing what an old tier pays, and withdrawing a superseded tier from GitLab. None of them can drift the number. Those passes also award any tier a counter already reaches, so lowering a threshold takes effect without new activity. Every bootstrap and reconciliation pass re-derives any total that no longer matches, including one left by a pass that was interrupted.
 
 EXP exists only in this app's database. A GitLab achievement is a flat object with a name, a description and an avatar. No tier field, no points, nowhere to put it.
 

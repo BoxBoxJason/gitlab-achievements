@@ -42,6 +42,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | ENG-DEDUP-1, 2 | Reprocessing a key changes no counter or award; keys stay processed. |
 | ENG-COUNT-1, 2 | Counters never decrease and equal the weight of the distinct events. |
 | ENG-AWARD-1, 2 | With unchanging definitions, held tiers are exactly the reached ones, each once. |
+| ENG-AWARD-3 | After a sync, every tier a participant has reached is held. |
 | ENG-EXP-1, 2, 3 | Awarding, recomputing and a completed sync leave EXP accurate. |
 | ENG-EXP-4 | A sync repairs what an interrupted one left stale. |
 | ENG-EXP-5 | Removing achievements leaves EXP accurate. |
