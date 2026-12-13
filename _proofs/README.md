@@ -65,7 +65,8 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | LEASE-1, 2, 4 | Only expired claims are taken; holders are exclusive if they stop by expiry; loss is noticed a TTL after renewal. |
 | DB-CASCADE-2 | With foreign keys enforced, no award outlives its definition. |
 | AWARD-1, 2, 3, 4 | A successful pass leaves GitLab holding each top tier once, without overwriting concurrent writes. |
-| EXCL-1, 2 | Opt-out wins; serial updates keep reason and opt-out coherent. |
+| EXCL-1, 2 | Opt-out wins; opting out or back in leaves the row coherent. |
+| EXCL-3 | A check never overwrites a concurrent opt-out. |
 | RANK-1, 2, 3 | Rank order is total, list position equals rank, `tierReached` is the highest tier reached. |
 | CACHE-1, 2 | The identity cache stays bounded and serves nothing past its TTL. |
 | REDIR-1 | An accepted `return_to` path stays on this origin. |

@@ -29,41 +29,63 @@ def Coherent (r : Option Row) : Prop := ∀ x, r = some x → x.optedOut = true 
 def setOptOut (_ : Option Row) (value : Bool) : Option Row :=
   some ⟨value, decide' value false false⟩
 
+/-- `setReason`: writes only while the row's opt-out matches the decision. -/
+def setReason (r : Row) (computed : Reason) : Row :=
+  if r.optedOut = decide (computed = .optedOut) then { r with reason := computed } else r
+
 /--
 `record`: `loaded` is the row as `Check` read it, `current` the row now.
 A row read as absent is re-read by `FirstOrCreate`; `looked` says GitLab was asked.
 -/
 def record (loaded current : Option Row) (computed : Reason) (looked : Bool) : Option Row :=
   match loaded with
-  | some l => if l.reason = computed then current else current.map fun r => { r with reason := computed }
+  | some l => if l.reason = computed then current else current.map (setReason · computed)
   | none =>
     if computed = .included ∧ looked = false then current else
     match current with
     | none => some ⟨false, computed⟩
-    | some r => some { r with reason := computed }
+    | some r => some (setReason r computed)
 
-/-- **EXCL-2.** Without a concurrent change, opting out and checking keep rows coherent. -/
-theorem serial_coherent (r : Option Row) (h : Coherent r) (value : Bool) (c b looked : Bool) :
-    Coherent (setOptOut r value) ∧
-    Coherent (record r r (decide' (r.elim false (·.optedOut)) c b) looked) := by
-  constructor
-  · intro x hx ho
-    cases hx
-    simp only at ho
-    subst ho; rfl
+theorem setReason_coherent (r : Row) (computed : Reason) (h : r.optedOut = true → r.reason = .optedOut) :
+    (setReason r computed).optedOut = true → (setReason r computed).reason = .optedOut := by
+  obtain ⟨o, x⟩ := r
+  unfold setReason
+  cases o <;> cases computed <;> simp_all
+
+/-- **EXCL-2.** Opting out or back in leaves the row coherent. -/
+theorem optOut_coherent (r : Option Row) (value : Bool) : Coherent (setOptOut r value) := by
   intro x hx ho
-  cases r with
-  | none =>
-    revert hx
-    simp only [record, Option.elim]
-    cases c <;> cases b <;> cases looked <;> simp [decide'] <;> intro e <;> subst e <;> simp at ho
+  cases hx
+  simp only at ho
+  subst ho; rfl
+
+/--
+**EXCL-3.** A check never overwrites an opt-out, whatever it read, decided, or
+raced against.
+-/
+theorem record_coherent (loaded current : Option Row) (computed : Reason) (looked : Bool)
+    (h : Coherent current) :
+    Coherent (record loaded current computed looked) := by
+  have set : Coherent (current.map (setReason · computed)) := by
+    intro x hx ho
+    cases current with
+    | none => simp at hx
+    | some r =>
+      cases hx
+      exact setReason_coherent r computed (h r rfl) ho
+  cases loaded with
   | some l =>
-    obtain ⟨lo, lr⟩ := l
-    have coherent : lo = true → lr = .optedOut := h ⟨lo, lr⟩ rfl
-    revert hx
-    simp only [record, Option.elim]
-    cases lo
-    · cases c <;> cases b <;> cases lr <;> simp [decide'] <;> intro e <;> subst e <;> simp at ho
-    · rw [coherent rfl]; simp [decide']; intro e; subst e; rfl
+    simp only [record]; split
+    · exact h
+    · exact set
+  | none =>
+    simp only [record]; split
+    · exact h
+    cases current with
+    | some r => exact set
+    | none =>
+      intro x hx ho
+      cases hx
+      simp at ho
 
 end Proofs.Exclusion.Policy
