@@ -64,8 +64,8 @@ func (o LeaseOptions) withDefaults() LeaseOptions {
 }
 
 // AcquireLease blocks until it holds the named lease, and returns a context
-// that is cancelled once the lease is lost. Work must run under the returned
-// context.
+// that is cancelled once the lease is lost, no later than the claim expires.
+// Work must run under the returned context.
 //
 // The returned release func gives the lease up and stops renewing it. It is
 // safe to call more than once, and works after the caller's context ended.
@@ -78,7 +78,7 @@ func AcquireLease(ctx context.Context, conn *gorm.DB, name string, opts LeaseOpt
 		return nil, nil, err
 	}
 
-	err = waitForLease(ctx, conn, name, owner, opts)
+	claimed, err := waitForLease(ctx, conn, name, owner, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -89,7 +89,7 @@ func AcquireLease(ctx context.Context, conn *gorm.DB, name string, opts LeaseOpt
 	go func() {
 		defer close(stopped)
 
-		renewLease(ctx, held, conn, name, owner, opts, lost)
+		renewLease(ctx, held, conn, name, owner, opts, claimed, lost)
 	}()
 
 	var once bool
@@ -111,17 +111,20 @@ func AcquireLease(ctx context.Context, conn *gorm.DB, name string, opts LeaseOpt
 }
 
 // waitForLease retries until the lease is this process's, the caller's
-// context ends, or the database stops answering.
-func waitForLease(ctx context.Context, conn *gorm.DB, name, owner string, opts LeaseOptions) error {
+// context ends, or the database stops answering. It returns when the
+// successful attempt started.
+func waitForLease(ctx context.Context, conn *gorm.DB, name, owner string, opts LeaseOptions) (time.Time, error) {
 	ticker := time.NewTicker(opts.Retry)
 	defer ticker.Stop()
 
 	var waited bool
 
 	for {
+		attempt := time.Now()
+
 		taken, err := takeLease(ctx, conn, name, owner, opts.TTL)
 		if err != nil {
-			return err
+			return time.Time{}, err
 		}
 
 		if taken {
@@ -131,7 +134,7 @@ func waitForLease(ctx context.Context, conn *gorm.DB, name, owner string, opts L
 				)
 			}
 
-			return nil
+			return attempt, nil
 		}
 
 		if !waited {
@@ -145,7 +148,7 @@ func waitForLease(ctx context.Context, conn *gorm.DB, name, owner string, opts L
 
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("gave up waiting for the %q lease: %w", name, ctx.Err())
+			return time.Time{}, fmt.Errorf("gave up waiting for the %q lease: %w", name, ctx.Err())
 		case <-ticker.C:
 		}
 	}
@@ -185,13 +188,32 @@ func takeLease(ctx context.Context, conn *gorm.DB, name, owner string, ttl time.
 	return err == nil, nil
 }
 
-// renewLease renews the claim until ctx ends, and calls lost if the claim
-// is lost. Renewal runs under ctx, not held, which lost cancels.
-func renewLease(ctx, held context.Context, conn *gorm.DB, name, owner string, opts LeaseOptions, lost context.CancelFunc) {
+// renewLease renews the claim until ctx ends, and calls lost if another
+// process takes it or no renewal succeeds within a TTL of the last one.
+// claimed is when the attempt that took the lease started. Renewal runs under
+// ctx, not held, which lost cancels.
+//
+// Proof: LEASE-3 in _proofs/Proofs/Db/Lease.lean.
+func renewLease(
+	ctx, held context.Context,
+	conn *gorm.DB,
+	name, owner string,
+	opts LeaseOptions,
+	claimed time.Time,
+	lost context.CancelFunc,
+) {
 	ticker := time.NewTicker(opts.TTL / renewalsPerTTL)
 	defer ticker.Stop()
 
-	renewed := time.Now()
+	// Fires when the claim runs out, even while a renewal is blocked.
+	expiry := time.AfterFunc(time.Until(claimed.Add(opts.TTL)), func() {
+		zap.L().Error("lost the lease: could not renew it before it ran out",
+			zap.String("lease", name),
+			zap.Duration("ttl", opts.TTL),
+		)
+		lost()
+	})
+	defer expiry.Stop()
 
 	for {
 		select {
@@ -200,38 +222,25 @@ func renewLease(ctx, held context.Context, conn *gorm.DB, name, owner string, op
 		case <-ticker.C:
 		}
 
+		attempt := time.Now()
 		stillHeld, err := touchLease(ctx, conn, name, owner, opts.TTL)
 
 		switch {
 		case err != nil:
-			// Renewal failures are tolerated until the claim would have expired.
-			if time.Since(renewed) < opts.TTL {
-				zap.L().Warn("failed to renew the lease, will retry",
-					zap.String("lease", name),
-					zap.Error(err),
-				)
-
-				continue
-			}
-
-			zap.L().Error("lost the lease: could not renew it before it ran out",
+			zap.L().Warn("failed to renew the lease, will retry",
 				zap.String("lease", name),
-				zap.Duration("ttl", opts.TTL),
 				zap.Error(err),
 			)
 		case !stillHeld:
 			zap.L().Error("lost the lease: another process has taken it over",
 				zap.String("lease", name),
 			)
+			lost()
+
+			return
 		default:
-			renewed = time.Now()
-
-			continue
+			expiry.Reset(time.Until(attempt.Add(opts.TTL)))
 		}
-
-		lost()
-
-		return
 	}
 }
 

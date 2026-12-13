@@ -240,3 +240,36 @@ func TestAcquireLease_SeparateNamesDoNotContend(t *testing.T) {
 
 	otherRelease()
 }
+
+func TestAcquireLease_HolderStopsByTheTimeItsClaimExpires(t *testing.T) {
+	t.Parallel()
+
+	conn := openMigratedTestDB(t)
+
+	held, release, err := db.AcquireLease(t.Context(), conn, "expiring", db.LeaseOptions{TTL: 600 * time.Millisecond})
+	if err != nil {
+		t.Fatalf("expected to take an uncontended lease, got: %v", err)
+	}
+
+	t.Cleanup(release)
+
+	// Every renewal fails from here on.
+	err = conn.Exec("CREATE TRIGGER refuse BEFORE UPDATE ON leases BEGIN SELECT RAISE(ABORT, 'unreachable'); END").Error
+	if err != nil {
+		t.Fatalf("failed to block renewals: %v", err)
+	}
+
+	var lease db.Lease
+
+	err = conn.Where("name = ?", "expiring").First(&lease).Error
+	if err != nil {
+		t.Fatalf("failed to read the claim: %v", err)
+	}
+
+	<-held.Done()
+
+	// The margin absorbs scheduling delay, and is under a renewal interval.
+	if late := time.Since(lease.ExpiresAt); late > 100*time.Millisecond {
+		t.Errorf("expected the holder to stop by expiry, was %s late", late)
+	}
+}
