@@ -43,6 +43,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | ENG-COUNT-1, 2 | Counters never decrease and equal the weight of the distinct events. |
 | ENG-AWARD-1, 2 | With unchanging definitions, held tiers are exactly the reached ones, each once. |
 | ENG-EXP-1, 2, 3 | Awarding, recomputing and a completed sync leave EXP accurate. |
+| ENG-EXP-5 | Removing achievements leaves EXP accurate. |
 | ENG-DAYS-1, 2, 3, 4 | Incremental day counters equal a recomputation, never decrease, one row per date; night-owl and early-bird exclude each other. |
 | ENG-STREAK-1, 2 | Both the incremental and the full computation give the longest run. |
 | ENG-STREAK-3, 4, 5 | Long-run bisection and span counting return the true run length. |
