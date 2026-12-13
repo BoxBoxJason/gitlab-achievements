@@ -182,11 +182,22 @@ func (c *achievementCleanup) remove(ctx context.Context, achievementID int64, na
 	return c.forget(achievementID)
 }
 
-// forget deletes the row of an achievement, and by cascade its awards.
+// forget deletes the row of an achievement and its awards.
+//
+// Proof: DB-CASCADE-1 in _proofs/Proofs/Db/Cascade.lean.
 func (c *achievementCleanup) forget(achievementID int64) error {
-	err := c.conn.
-		Where("git_lab_achievement_id = ?", achievementID).
-		Delete(&db.AchievementDefinition{}).Error
+	err := c.conn.Transaction(func(txn *gorm.DB) error {
+		definition := txn.Model(&db.AchievementDefinition{}).
+			Select("id").
+			Where("git_lab_achievement_id = ?", achievementID)
+
+		err := txn.Where("achievement_definition_id IN (?)", definition).Delete(&db.Award{}).Error
+		if err != nil {
+			return fmt.Errorf("failed to delete its awards: %w", err)
+		}
+
+		return txn.Where("git_lab_achievement_id = ?", achievementID).Delete(&db.AchievementDefinition{}).Error
+	})
 	if err != nil {
 		return fmt.Errorf("failed to forget achievement %d: %w", achievementID, err)
 	}

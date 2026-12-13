@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"gorm.io/gorm"
@@ -209,5 +210,42 @@ func TestRemoveAchievements_WithoutSweepIgnoresUnrecordedAchievements(t *testing
 
 	if len(write.achievements) != 1 {
 		t.Error("expected the unrecorded achievement to survive a pass that was not asked to sweep")
+	}
+}
+
+func TestRemoveAchievements_DeletesTheirAwards(t *testing.T) {
+	t.Parallel()
+
+	conn, write := createdAchievements(t)
+
+	var definition appdb.AchievementDefinition
+
+	err := conn.First(&definition).Error
+	if err != nil {
+		t.Fatalf("failed to load a definition: %v", err)
+	}
+
+	user := appdb.User{Username: "alice", GitLabUserID: 42}
+
+	err = conn.Create(&user).Error
+	if err != nil {
+		t.Fatalf("failed to seed a user: %v", err)
+	}
+
+	err = conn.Create(&appdb.Award{UserID: user.ID, AchievementDefinitionID: definition.ID, AwardedAt: time.Now().UTC()}).Error
+	if err != nil {
+		t.Fatalf("failed to seed an award: %v", err)
+	}
+
+	_, err = RemoveAchievements(t.Context(), write, conn, cleanupCfg(), CleanupOptions{})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	var awards int64
+
+	err = conn.Model(&appdb.Award{}).Count(&awards).Error
+	if err != nil || awards != 0 {
+		t.Errorf("expected no awards left, got %d (%v)", awards, err)
 	}
 }
