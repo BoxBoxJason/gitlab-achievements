@@ -51,11 +51,14 @@ type Options struct {
 type Queue struct {
 	processor activity.Processor
 	events    chan activity.Event
-	// done is closed by Shutdown to stop accepting work. events is never
-	// closed.
-	done chan struct{}
+	// done is closed by Shutdown to stop accepting work, and sealed once no
+	// Enqueue can send any more. events is never closed.
+	done   chan struct{}
+	sealed chan struct{}
 	// stopWork cancels the workers' context. It is set by Start.
-	stopWork  context.CancelFunc
+	stopWork context.CancelFunc
+	// intake is held shared while an activity is being sent.
+	intake    sync.RWMutex
 	opts      Options
 	wg        sync.WaitGroup
 	accepted  atomic.Int64
@@ -88,6 +91,7 @@ func NewQueue(processor activity.Processor, opts Options) *Queue {
 		processor: processor,
 		events:    make(chan activity.Event, opts.Size),
 		done:      make(chan struct{}),
+		sealed:    make(chan struct{}),
 		opts:      opts,
 	}
 
@@ -138,33 +142,12 @@ func (q *Queue) Enqueue(ctx context.Context, events []activity.Event) error {
 	timer := time.NewTimer(enqueueTimeout)
 	defer timer.Stop()
 
-	for index, event := range events {
-		// Checked before the send, as select picks randomly among ready
-		// cases.
-		select {
-		case <-q.done:
+	for index := range events {
+		err := q.send(ctx, &events[index], timer.C)
+		if err != nil {
 			q.reject(len(events) - index)
 
-			return ErrShuttingDown
-		default:
-		}
-
-		select {
-		case q.events <- event:
-			q.accepted.Add(1)
-			metrics.QueueActivities(metrics.QueueAccepted, 1)
-		case <-q.done:
-			q.reject(len(events) - index)
-
-			return ErrShuttingDown
-		case <-ctx.Done():
-			q.reject(len(events) - index)
-
-			return fmt.Errorf("delivery abandoned before it could be queued: %w", ctx.Err())
-		case <-timer.C:
-			q.reject(len(events) - index)
-
-			return ErrQueueFull
+			return err
 		}
 	}
 
@@ -174,10 +157,16 @@ func (q *Queue) Enqueue(ctx context.Context, events []activity.Event) error {
 // Shutdown stops accepting new activities and waits for the queued ones to
 // be evaluated, until ctx expires. The workers' context is then cancelled.
 //
-// Proof: QUEUE-3 in _proofs/Proofs/Webhook/Queue.lean.
+// Proof: QUEUE-2 in _proofs/Proofs/Webhook/Queue.lean.
 func (q *Queue) Shutdown(ctx context.Context) error {
 	q.closeOnce.Do(func() {
 		close(q.done)
+
+		// Waits out the sends already past the done check.
+		q.intake.Lock()
+		defer q.intake.Unlock()
+
+		close(q.sealed)
 	})
 
 	drained := make(chan struct{})
@@ -207,6 +196,33 @@ func (q *Queue) Stats() QueueStats {
 		Failed:    q.failed.Load(),
 		Rejected:  q.rejected.Load(),
 		Pending:   len(q.events),
+	}
+}
+
+// send queues one activity unless the queue is shutting down.
+func (q *Queue) send(ctx context.Context, event *activity.Event, timeout <-chan time.Time) error {
+	q.intake.RLock()
+	defer q.intake.RUnlock()
+
+	// Checked before the send, as select picks randomly among ready cases.
+	select {
+	case <-q.done:
+		return ErrShuttingDown
+	default:
+	}
+
+	select {
+	case q.events <- *event:
+		q.accepted.Add(1)
+		metrics.QueueActivities(metrics.QueueAccepted, 1)
+
+		return nil
+	case <-q.done:
+		return ErrShuttingDown
+	case <-ctx.Done():
+		return fmt.Errorf("delivery abandoned before it could be queued: %w", ctx.Err())
+	case <-timeout:
+		return ErrQueueFull
 	}
 }
 

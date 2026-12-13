@@ -60,7 +60,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | HEAP-1, 2, 3, 4 | The max-heap keeps its order, and sifting only permutes items. |
 | HOOK-TIME-1, 2 | Actions are dated within an hour of delivery; fast merges took at most an hour. |
 | HOOK-DISC-1 | A discussion counts when fully resolved, for its last resolver. |
-| QUEUE-1, 3 | The queue loses nothing while open, or closed with no producer in flight. |
+| QUEUE-1, 2 | The queue loses nothing, including activity accepted while it shuts down. |
 | REC-1, 2 | A pass reaches back over the look-back and the last success; on-time passes overlap. |
 | REC-3, 5 | A fatal failure holds the watermark; in UTC the `after` date covers the window. |
 | BACK-1, 2, 3 | The resume watermark skips only finished projects, never regresses; all since `BACKFILL_SINCE` is walked. |
