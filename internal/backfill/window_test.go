@@ -212,3 +212,23 @@ func TestRun_DropsPipelinesCreatedBeforeTheLookBackWindow(t *testing.T) {
 		t.Errorf("expected pipelines listed by the project's path, got %q", read.pipelinesPath[1])
 	}
 }
+
+func TestRun_CountsNoEventBeforeSince(t *testing.T) {
+	t.Parallel()
+
+	read := oneProjectInstance()
+	read.pipelines = nil
+	processor := &recorder{}
+
+	// The push is at 10:00 on the day the window opens at noon.
+	since := time.Date(2024, time.May, 3, 12, 0, 0, 0, time.UTC)
+
+	_, err := Run(t.Context(), read, testConn(t), processor, &Options{Since: since})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if len(processor.events) != 0 {
+		t.Errorf("expected nothing counted, got %+v", processor.events)
+	}
+}

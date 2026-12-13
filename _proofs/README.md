@@ -65,7 +65,8 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | REC-3 | A fatal failure holds the watermark. |
 | REC-5, 6 | The events `after` date covers the window in any server time zone. |
 | REC-4 | A skipped project phase is retried from where it stopped. |
-| BACK-1, 2, 3 | The resume watermark skips only finished projects, never regresses; all since `BACKFILL_SINCE` is walked. |
+| BACK-1, 2 | The resume watermark skips only finished projects and never regresses. |
+| BACK-3, 4 | Events are counted exactly from `BACKFILL_SINCE` on. |
 | PIPE-1, 2 | The resumed history scan is exact; both lookups agree within 50 pipelines. |
 | LEASE-1, 2, 4 | Only expired claims are taken; holders are exclusive if they stop by expiry; loss is noticed a TTL after renewal. |
 | DB-CASCADE-1, 2 | Removing a definition removes its awards and no others, on every database. |

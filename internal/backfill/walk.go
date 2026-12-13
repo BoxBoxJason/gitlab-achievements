@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
@@ -15,7 +16,7 @@ import (
 // walkEvents replays a project's events oldest first, resuming from
 // the saved date cursor.
 //
-// Proof: BACK-3 in _proofs/Proofs/Sync/Backfill.lean.
+// Proof: BACK-3, BACK-4 in _proofs/Proofs/Sync/Backfill.lean.
 func (w *projectWalk) walkEvents(ctx context.Context) error {
 	opt := &gitlab.ListProjectVisibleEventsOptions{
 		ListOptions: gitlab.ListOptions{
@@ -37,7 +38,8 @@ func (w *projectWalk) walkEvents(ctx context.Context) error {
 			return fmt.Errorf("failed to list events for project %d: %w", w.id, err)
 		}
 
-		if w.owner.afterCeiling(eventsapi.ParseEventTime(event.CreatedAt)) {
+		occurredAt := eventsapi.ParseEventTime(event.CreatedAt)
+		if w.owner.afterCeiling(occurredAt) || w.owner.beforeSince(occurredAt) {
 			continue
 		}
 
@@ -62,6 +64,11 @@ func (w *projectWalk) walkEvents(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// beforeSince reports whether a dated record predates BACKFILL_SINCE.
+func (r *runner) beforeSince(occurredAt time.Time) bool {
+	return !occurredAt.IsZero() && occurredAt.Before(r.opts.Since)
 }
 
 // advanceEventsCursor moves the project's date cursor forward to the
