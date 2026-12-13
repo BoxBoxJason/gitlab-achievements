@@ -122,11 +122,18 @@ theorem last_mono (s gone) : s.last ≤ (flush s gone).last := Nat.le_max_left _
 
 /-! ## `BACKFILL_SINCE` -/
 
-/-- The events walk asks for dates from `date(since)` on, and filters no further. -/
-def eventWalked (since event : Nat) : Bool := since / 86400 ≤ event / 86400
+/-- The events walk asks for dates from `date(since)` on. -/
+def listed (since event : Nat) : Bool := since / 86400 ≤ event / 86400
 
-/-- **BACK-3.** Every event from `since` on is walked. -/
-theorem since_covered (since event : Nat) (h : since ≤ event) : eventWalked since event = true := by
-  simp [eventWalked]; omega
+/-- It then drops the events before `since` itself. -/
+def counted (since event : Nat) : Bool := listed since event && since ≤ event
+
+/-- **BACK-3.** Every event from `since` on is counted. -/
+theorem since_covered (since event : Nat) (h : since ≤ event) : counted since event = true := by
+  simp [counted, listed, h]; omega
+
+/-- **BACK-4.** Nothing before `BACKFILL_SINCE` is counted. -/
+theorem nothing_before_since (since event : Nat) (h : counted since event = true) : since ≤ event := by
+  simp [counted] at h; exact h.2
 
 end Proofs.Sync.Backfill
