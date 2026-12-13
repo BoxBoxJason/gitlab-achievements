@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -26,6 +27,7 @@ import (
 type Engine struct {
 	filter    Filter
 	conn      *gorm.DB
+	location  *time.Location
 	processed atomic.Int64
 	skipped   atomic.Int64
 	awarded   atomic.Int64
@@ -47,9 +49,17 @@ func WithFilter(filter Filter) Option {
 	}
 }
 
+// WithLocation sets the time zone activity days and hours are read in. The
+// default is UTC.
+func WithLocation(location *time.Location) Option {
+	return func(e *Engine) {
+		e.location = location
+	}
+}
+
 // New builds an Engine writing to conn.
 func New(conn *gorm.DB, opts ...Option) *Engine {
-	engine := &Engine{conn: conn}
+	engine := &Engine{conn: conn, location: time.UTC}
 
 	for _, opt := range opts {
 		opt(engine)
@@ -105,12 +115,16 @@ func (e *Engine) Process(ctx context.Context, event *activity.Event) error {
 		return nil
 	}
 
+	// Producers date activity in different offsets.
+	local := *event
+	local.OccurredAt = event.OccurredAt.In(e.location)
+
 	var result outcome
 
 	err = e.conn.WithContext(ctx).Transaction(func(txn *gorm.DB) error {
 		var txnErr error
 
-		result, txnErr = processIn(txn, event, criteria)
+		result, txnErr = processIn(txn, &local, criteria)
 
 		return txnErr
 	})

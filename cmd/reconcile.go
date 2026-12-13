@@ -144,7 +144,7 @@ func executeReconcile(ctx context.Context, cfg *config.Config, conn *gorm.DB, wr
 		return err
 	}
 
-	achievements := engine.New(conn, engine.WithFilter(filter))
+	achievements := newEngine(conn, filter)
 
 	report, err := reconcile.Run(ctx, readClient, conn, achievements, reconcile.Options{
 		Lookback: cfg.ReconcileLookback,

@@ -149,7 +149,7 @@ func executeBackfill(
 		return err
 	}
 
-	achievements := engine.New(conn, engine.WithFilter(filter))
+	achievements := newEngine(conn, filter)
 
 	zap.L().Info("historical backfill starting",
 		zap.Float64("requests_per_second", cfg.BackfillRate),

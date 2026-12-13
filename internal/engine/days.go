@@ -63,6 +63,8 @@ type clockWindow struct {
 }
 
 // clockWindowOf returns the clock window occurredAt falls in.
+//
+// Proof: ENG-TZ-2 in _proofs/Proofs/Engine/Day.lean.
 func clockWindowOf(occurredAt time.Time) clockWindow {
 	hour := occurredAt.Hour()
 

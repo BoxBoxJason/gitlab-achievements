@@ -85,7 +85,7 @@ Awarding is also not idempotent on GitLab's side, so delivery matches against wh
 
 ## Engagement criteria, and projects
 
-Days active, streaks, night owl and early bird are derived from a per-user record of which days somebody was active, not from a running total. Two commits in one afternoon are one active day, and a streak can be extended by a day that arrives between two already-known ones. That also makes them independent of the order activity is observed in, which matters because the backfill walks project by project rather than in date order.
+Days active, streaks, night owl and early bird are derived from a per-user record of which days somebody was active, not from a running total. Days and hours are read in the app's time zone ([`TZ`]({{< relref "/docs/configuration#optional" >}})), whatever offset GitLab reported. Two commits in one afternoon are one active day, and a streak can be extended by a day that arrives between two already-known ones. That also makes them independent of the order activity is observed in, which matters because the backfill walks project by project rather than in date order.
 
 The streak awarded is the longest run a user ever managed, not their current one. GitLab awards are not revoked, so a criteria that can fall as well as rise would mean nothing after the first time it was reached.
 
