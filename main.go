@@ -3,6 +3,8 @@ package main
 
 import (
 	"log"
+	// Embedded so TZ works in images without a zone database.
+	_ "time/tzdata"
 
 	appcmd "github.com/boxboxjason/gitlab-achievements/cmd"
 )

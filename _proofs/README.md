@@ -49,7 +49,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | ENG-DAYS-1, 2, 3, 4 | Incremental day counters equal a recomputation, never decrease, one row per date; night-owl and early-bird exclude each other. |
 | ENG-STREAK-1, 2 | Both the incremental and the full computation give the longest run. |
 | ENG-STREAK-3, 4, 5 | Long-run bisection and span counting return the true run length. |
-| ENG-TZ-1 | Equal instants in equal offsets count on the same day. |
+| ENG-TZ-1, 2 | An instant counts on the same day and hour whatever offset it was reported in. |
 | CAT-1 to 7 | 30 criteria of 11 tiers, increasing thresholds and rewards, no overflow, unique names, every criteria fed. |
 | CAT-BADGE-1, 2 | Tier markers are distinct and fit the art. |
 | KEY-1, 2 | Keys determine their fields and families never collide. |

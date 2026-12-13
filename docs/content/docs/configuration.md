@@ -29,6 +29,7 @@ Where the two credentials come from, and what trusting the admin one implies, is
 
 | Flag | Environment | Default | What it does |
 | --- | --- | --- | --- |
+| | `TZ` | `UTC` in the image | Time zone active days, streaks, night owl and early bird are read in, e.g. `Europe/Paris`. Give every process sharing a database the same one |
 | `--database-dsn` | `DATABASE_DSN` | `sqlite:///var/lib/gitlab-achievements/data.db` | Where state is kept, see [Databases](#databases) |
 | `--webhook-url` | `WEBHOOK_URL` | `PUBLIC_URL` | Base URL GitLab reaches for webhooks. Trailing slashes are stripped and the webhook path is appended. Set this to an in-cluster URL when GitLab can reach the cluster but users cannot |
 | `--listen-addr` | `LISTEN_ADDR` | `:8080` | Address the HTTP server binds to |

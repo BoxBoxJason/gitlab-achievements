@@ -113,27 +113,30 @@ func TestProcess_LatchesTheFlagOnALaterEventInTheSameDay(t *testing.T) {
 	}
 }
 
-func TestRecordActivityDay_UsesTheReportedClock(t *testing.T) {
+func TestProcess_ReadsDaysInTheConfiguredZone(t *testing.T) {
 	t.Parallel()
 
-	conn := testConn(t)
-	eng := New(conn)
-
-	// 01:30 at +02:00 is 23:30 the previous day in UTC; the reported local
-	// day and hour apply.
 	zone := time.FixedZone("test", 2*60*60)
-	processAll(t, eng, time.Date(2024, time.May, 2, 1, 30, 0, 0, zone))
+	// 01:30 at +02:00, written in two offsets.
+	instant := time.Date(2024, time.May, 1, 23, 30, 0, 0, time.UTC)
 
-	var day appdb.ActivityDay
-	if err := conn.First(&day).Error; err != nil {
-		t.Fatalf("failed to load activity day: %v", err)
-	}
+	for name, reported := range map[string]time.Time{"utc": instant, "offset": instant.In(zone)} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	if day.Date != "2024-05-02" {
-		t.Errorf("expected the reported date, got %q", day.Date)
-	}
+			conn := testConn(t)
+			processAll(t, New(conn, WithLocation(zone)), reported)
 
-	if !day.NightOwl {
-		t.Error("expected the reported hour to make it a night owl day")
+			var day appdb.ActivityDay
+
+			err := conn.First(&day).Error
+			if err != nil {
+				t.Fatalf("failed to load activity day: %v", err)
+			}
+
+			if day.Date != "2024-05-02" || !day.NightOwl {
+				t.Errorf("expected a night owl day on 2024-05-02, got %q (night owl %v)", day.Date, day.NightOwl)
+			}
+		})
 	}
 }

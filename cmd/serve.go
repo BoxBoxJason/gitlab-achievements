@@ -14,7 +14,6 @@ import (
 
 	"github.com/boxboxjason/gitlab-achievements/internal/bootstrap"
 	"github.com/boxboxjason/gitlab-achievements/internal/config"
-	"github.com/boxboxjason/gitlab-achievements/internal/engine"
 	"github.com/boxboxjason/gitlab-achievements/internal/exclusion"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 	"github.com/boxboxjason/gitlab-achievements/internal/metrics"
@@ -160,7 +159,7 @@ func startQueue(
 
 	startBotSweep(ctx, jobs, cfg, conn)
 
-	queue := webhook.NewQueue(engine.New(conn, engine.WithFilter(filter)), webhook.Options{})
+	queue := webhook.NewQueue(newEngine(conn, filter), webhook.Options{})
 	queue.Start(ctx)
 
 	return queue, filter, nil
