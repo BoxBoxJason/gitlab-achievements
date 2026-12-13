@@ -36,6 +36,42 @@ def advances (projects : List Outcome) : Bool := projects.all (· ≠ .fatal)
 theorem fatal_keeps_watermark (ps) (h : Outcome.fatal ∈ ps) : advances ps = false := by
   simp only [advances, List.all_eq_false]; exact ⟨_, h, by simp⟩
 
+/-! ## Skipped project phases -/
+
+/-- One project phase. `readTo` is the instant everything before which was read. -/
+structure Phase where
+  watermark : Int
+  unread : Option Int
+  readTo : Int
+
+/-- Where a pass whose window opens at `window` reads this phase from. -/
+def from' (p : Phase) (window : Int) : Int := p.unread.elim window (min window)
+
+/-- A completed pass starting at `now`, the phase either read or skipped. -/
+def pass (p : Phase) (window now : Int) (read : Bool) : Phase :=
+  if read then ⟨now, none, now⟩ else ⟨now, some (from' p window), p.readTo⟩
+
+/-- What has not been read is at or after the retry record, else the watermark. -/
+def Covered (p : Phase) : Prop := p.unread.getD (p.watermark - slack) ≤ p.readTo
+
+/--
+**REC-4.** Skipping never opens a gap: every pass reads from no later than what
+was last read, and the next one will too.
+-/
+theorem no_gap (p : Phase) (window now : Int) (read : Bool) (h : Covered p)
+    (w : window ≤ p.watermark - slack) :
+    from' p window ≤ p.readTo ∧ Covered (pass p window now read) := by
+  have start : from' p window ≤ p.readTo := by
+    unfold from' Covered at *
+    cases e : p.unread with
+    | none => simp [e] at h ⊢; omega
+    | some s => simp [e] at h ⊢; omega
+  refine ⟨start, ?_⟩
+  unfold pass Covered
+  cases read
+  · exact start
+  · simp [slack]; omega
+
 /-! ## The day-granular `after` filter -/
 
 def date (instant offset : Int) : Int := (instant + offset) / 86400

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
@@ -18,8 +19,8 @@ import (
 // the window are skipped.
 //
 // Proof: REC-5 in _proofs/Proofs/Sync/Reconcile.lean.
-func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
-	after := gitlab.ISOTime(r.since.AddDate(0, 0, -1))
+func (r *runner) walkProjectEvents(ctx context.Context, projectID int64, since time.Time) error {
+	after := gitlab.ISOTime(since.AddDate(0, 0, -1))
 
 	opt := &gitlab.ListProjectVisibleEventsOptions{
 		ListOptions: gitlab.ListOptions{
@@ -36,7 +37,7 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 		}
 
 		occurredAt := eventsapi.ParseEventTime(event.CreatedAt)
-		if !occurredAt.IsZero() && occurredAt.Before(r.since) {
+		if !occurredAt.IsZero() && occurredAt.Before(since) {
 			continue
 		}
 
@@ -60,8 +61,8 @@ func (r *runner) walkProjectEvents(ctx context.Context, projectID int64) error {
 
 // walkProjectPipelines re-reads a project's pipelines updated in the
 // window in ID order, then whether each passing one fixed its ref's build.
-func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) error {
-	filter := &gitlabclient.PipelineFilter{UpdatedAfter: &r.since}
+func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64, since time.Time) error {
+	filter := &gitlabclient.PipelineFilter{UpdatedAfter: &since}
 
 	var pipelines []*gitlab.Pipeline
 
@@ -95,11 +96,11 @@ func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64) erro
 
 // walkProjectMergeRequests re-reads the merge requests merged in the
 // window, to credit their authors.
-func (r *runner) walkProjectMergeRequests(ctx context.Context, projectID int64) error {
+func (r *runner) walkProjectMergeRequests(ctx context.Context, projectID int64, since time.Time) error {
 	opt := &gitlab.ListProjectMergeRequestsOptions{
 		ListOptions:  gitlab.ListOptions{PerPage: pageSize},
 		State:        new("merged"),
-		UpdatedAfter: &r.since,
+		UpdatedAfter: &since,
 	}
 
 	for merged, err := range r.read.ListProjectMergeRequests(projectID, opt, gitlab.WithContext(ctx)) {
@@ -107,7 +108,7 @@ func (r *runner) walkProjectMergeRequests(ctx context.Context, projectID int64) 
 			return fmt.Errorf("failed to list merge requests for project %d: %w", projectID, err)
 		}
 
-		if merged.MergedAt == nil || merged.MergedAt.Before(r.since) {
+		if merged.MergedAt == nil || merged.MergedAt.Before(since) {
 			continue
 		}
 
@@ -124,7 +125,7 @@ func (r *runner) walkProjectMergeRequests(ctx context.Context, projectID int64) 
 
 // walkProjectReleases re-reads the releases created in the window, listing
 // them newest first until one predates the window.
-func (r *runner) walkProjectReleases(ctx context.Context, projectID int64) error {
+func (r *runner) walkProjectReleases(ctx context.Context, projectID int64, since time.Time) error {
 	opt := &gitlab.ListReleasesOptions{
 		ListOptions: gitlab.ListOptions{PerPage: pageSize},
 		OrderBy:     new("created_at"),
@@ -136,7 +137,7 @@ func (r *runner) walkProjectReleases(ctx context.Context, projectID int64) error
 			return fmt.Errorf("failed to list releases for project %d: %w", projectID, err)
 		}
 
-		if release.CreatedAt != nil && release.CreatedAt.Before(r.since) {
+		if release.CreatedAt != nil && release.CreatedAt.Before(since) {
 			break
 		}
 
