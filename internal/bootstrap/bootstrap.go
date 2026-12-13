@@ -66,11 +66,17 @@ func Run(ctx context.Context, clients Client, conn *gorm.DB, cfg *config.Config)
 	}, nil
 }
 
-// repairExpTotals corrects every stored EXP total that differs from what the
-// user's awards are worth.
+// repairExpTotals awards the tiers users' counters already reach, then
+// corrects every stored EXP total that differs from what the user's awards
+// are worth.
 //
 // Proof: ENG-EXP-4 in _proofs/Proofs/Engine/Exp.lean.
 func repairExpTotals(ctx context.Context, conn *gorm.DB) (int, error) {
+	_, err := engine.AwardReached(ctx, conn)
+	if err != nil {
+		return 0, fmt.Errorf("failed to award reached tiers: %w", err)
+	}
+
 	corrected, err := engine.RecomputeAll(ctx, conn)
 	if err != nil {
 		return 0, fmt.Errorf("failed to recompute EXP totals: %w", err)
