@@ -53,6 +53,8 @@ config:
     # -- Requests per second the historical walk may issue. It also caps the reconciliation
     # sync, as both are instance-wide read sweeps.
     rate: 5
+    # -- Projects the historical walk reads at once, all within `rate`.
+    concurrency: 4
   reconcile:
     # -- Periodic re-read of recent activity, healing webhook deliveries GitLab never made.
     # auto runs it in the serving pod; off disables it, for when you schedule

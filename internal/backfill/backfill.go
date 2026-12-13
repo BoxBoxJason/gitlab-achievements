@@ -1,12 +1,12 @@
 // Package backfill walks a GitLab instance's history once, so earlier
 // activity earns achievements.
 //
-// Projects are visited in ascending ID order, and each one's history is read
-// from the Events, merge requests and releases REST APIs and the GraphQL
-// pipelines listing, normalized by the eventsapi package and handed to an
-// activity.Processor. Progress is
-// persisted as the walk goes (see progress.go), so an interrupted run
-// resumes, and a completed run is not repeated.
+// Projects are listed in ascending ID order and walked several at a time.
+// Each one's history is read from the Events, merge requests and releases
+// REST APIs and the GraphQL pipelines listing, normalized by the eventsapi
+// package and handed to an activity.Processor. Progress is persisted as the
+// walk goes (see progress.go), so an interrupted run resumes, and a
+// completed run is not repeated.
 package backfill
 
 import (
@@ -14,11 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"slices"
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
-	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
@@ -34,6 +32,12 @@ const (
 	// progressFlushRecords is how many records may be processed between two
 	// cursor writes.
 	progressFlushRecords = 200
+	// processAttempts is how many times an activity is handed to the
+	// processor before its failure stops the walk.
+	processAttempts = 3
+	// processRetryDelay is the pause before the second attempt, doubled
+	// before each further one.
+	processRetryDelay = 50 * time.Millisecond
 )
 
 // historyReader is the subset of gitlabclient.ReadClient the walk needs.
@@ -59,6 +63,9 @@ type Options struct {
 	// Until bounds how recent the walk reaches; activity at or after it is
 	// left to live ingestion. The zero value imposes no ceiling.
 	Until time.Time
+	// Concurrency is how many projects are walked at once. Values below 1
+	// walk one at a time.
+	Concurrency int
 	// Force walks history again despite a completion watermark, starting
 	// from the beginning rather than a saved cursor.
 	Force bool
@@ -112,14 +119,8 @@ func Run(ctx context.Context, read historyReader, conn *gorm.DB, processor activ
 		saved = progress{}
 	}
 
-	run := &runner{
-		read:      read,
-		conn:      conn,
-		processor: processor,
-		opts:      *opts,
-		progress:  saved,
-	}
-	run.report.Resumed = saved.LastProjectID > 0 || saved.CurrentProjectID > 0
+	run := newRunner(read, conn, processor, opts, &saved)
+	run.report.Resumed = saved.LastProjectID > 0 || len(saved.InFlight) > 0
 
 	err = run.walkProjects(ctx)
 	if err != nil {
@@ -138,122 +139,6 @@ func Run(ctx context.Context, read historyReader, conn *gorm.DB, processor activ
 	return &run.report, nil
 }
 
-// runner carries the state one Run threads through the walk.
-type runner struct {
-	read      historyReader
-	conn      *gorm.DB
-	processor activity.Processor
-	// projectPath is the path of the project being walked, which wiki page
-	// keys use.
-	projectPath string
-	opts        Options
-	progress    progress
-	report      Report
-	// sinceFlush counts records processed since the cursor was persisted.
-	sinceFlush int
-}
-
-// walkProjects visits every group-owned project in ascending ID order,
-// resuming after the last project a previous run finished.
-func (r *runner) walkProjects(ctx context.Context) error {
-	opt := &gitlab.ListProjectsOptions{
-		ListOptions: gitlab.ListOptions{
-			Pagination: keysetPagination,
-			PerPage:    pageSize,
-			OrderBy:    "id",
-			Sort:       "asc",
-		},
-		Simple: new(true),
-	}
-
-	// Copied so the filter keeps its starting value as the cursor
-	// advances.
-	if resumeAfter := r.progress.LastProjectID; resumeAfter > 0 {
-		opt.IDAfter = &resumeAfter
-	}
-
-	for project, err := range r.read.ListProjects(opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list projects: %w", err)
-		}
-
-		if !gitlabclient.ProjectOwnedByGroup(project) {
-			r.report.ProjectsSkipped++
-
-			continue
-		}
-
-		r.projectPath = project.PathWithNamespace
-
-		err = r.walkProject(ctx, project.ID)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// projectPhase is one of the pulls a project's history is read in.
-type projectPhase struct {
-	walk func(ctx context.Context, projectID int64) error
-	name phase
-}
-
-// projectPhases lists the pulls in the order they run. New phases go at
-// the end, to keep saved cursors valid.
-func (r *runner) projectPhases() []projectPhase {
-	return []projectPhase{
-		{name: phaseEvents, walk: r.walkProjectEvents},
-		{name: phasePipelines, walk: r.walkProjectPipelines},
-		{name: phaseMergeRequests, walk: r.walkProjectMergeRequests},
-		{name: phaseReleases, walk: r.walkProjectReleases},
-	}
-}
-
-// walkProject reads one project's history phase by phase, resuming at the
-// saved phase. Projects that cannot be read are skipped.
-func (r *runner) walkProject(ctx context.Context, projectID int64) error {
-	r.progress.startProject(projectID)
-
-	phases := r.projectPhases()
-
-	start := max(slices.IndexFunc(phases, func(p projectPhase) bool { return p.name == r.progress.Phase }), 0)
-
-	for _, current := range phases[start:] {
-		r.progress.Phase = current.name
-
-		err := current.walk(ctx, projectID)
-		if err != nil {
-			return r.handleProjectError(projectID, string(current.name), err)
-		}
-	}
-
-	r.progress.finishProject(projectID)
-	r.report.Projects++
-
-	return r.flush()
-}
-
-// handleProjectError skips the project on a not-found or permission error,
-// and returns any other error.
-func (r *runner) handleProjectError(projectID int64, phaseName string, err error) error {
-	if !gitlabclient.IsNotFound(err) && !gitlabclient.IsPermissionError(err) {
-		return err
-	}
-
-	zap.L().Warn("skipping project this app cannot read",
-		zap.Int64("project_id", projectID),
-		zap.String("phase", phaseName),
-		zap.Error(err),
-	)
-
-	r.progress.finishProject(projectID)
-	r.report.ProjectsSkipped++
-
-	return r.flush()
-}
-
 // afterCeiling reports whether an activity happened at or after
 // Options.Until. A zero timestamp is below the ceiling.
 func (r *runner) afterCeiling(occurredAt time.Time) bool {
@@ -264,35 +149,41 @@ func (r *runner) afterCeiling(occurredAt time.Time) bool {
 	return !occurredAt.Before(r.opts.Until)
 }
 
-// process hands normalized activity to the processor.
+// process hands normalized activity to the processor, retrying a failed
+// activity: concurrent walks can collide in the database on the same user,
+// and the processor discards what an attempt already counted.
 func (r *runner) process(ctx context.Context, activities []activity.Event) error {
 	for i := range activities {
-		event := &activities[i]
-
-		err := r.processor.Process(ctx, event)
+		err := r.processWithRetry(ctx, &activities[i])
 		if err != nil {
-			return fmt.Errorf("failed to process %s activity %q: %w", event.Kind, event.DedupKey, err)
+			return err
 		}
 	}
 
 	return nil
 }
 
-// maybeFlush persists the cursor once enough records have gone by since the
-// last write.
-func (r *runner) maybeFlush() error {
-	r.sinceFlush++
+// processWithRetry hands one activity to the processor up to
+// processAttempts times.
+func (r *runner) processWithRetry(ctx context.Context, event *activity.Event) error {
+	delay := processRetryDelay
 
-	if r.sinceFlush < progressFlushRecords {
-		return nil
+	for attempt := 1; ; attempt++ {
+		err := r.processor.Process(ctx, event)
+		if err == nil {
+			return nil
+		}
+
+		if attempt == processAttempts || ctx.Err() != nil {
+			return fmt.Errorf("failed to process %s activity %q: %w", event.Kind, event.DedupKey, err)
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("failed to process %s activity %q: %w", event.Kind, event.DedupKey, err)
+		case <-time.After(delay):
+		}
+
+		delay *= 2
 	}
-
-	return r.flush()
-}
-
-// flush persists the cursor a resumed run picks up from.
-func (r *runner) flush() error {
-	r.sinceFlush = 0
-
-	return saveProgress(r.conn, r.progress)
 }

@@ -65,8 +65,8 @@ func TestRun_ResumesIntoTheMergeRequestsPhaseWithoutRewalkingTheOthers(t *testin
 		1: {mergedMR(55, time.Date(2024, time.May, 3, 12, 0, 0, 0, time.UTC))},
 	}
 
-	seeded := progress{Phase: phaseMergeRequests, CurrentProjectID: 1}
-	if err := saveProgress(conn, seeded); err != nil {
+	seeded := progress{InFlight: map[int64]projectCursor{1: {Phase: phaseMergeRequests}}}
+	if err := saveProgress(conn, &seeded); err != nil {
 		t.Fatalf("failed to seed progress: %v", err)
 	}
 
@@ -231,8 +231,8 @@ func TestRun_AResumedWalkStillKnowsHowTheRefsLastPipelineEnded(t *testing.T) {
 	pipelineRun(read, 502, "main", "success")
 
 	// Interrupted right after processing the failure.
-	seeded := progress{Phase: phasePipelines, CurrentProjectID: 1, LastPipelineID: 501}
-	if err := saveProgress(conn, seeded); err != nil {
+	seeded := progress{InFlight: map[int64]projectCursor{1: {Phase: phasePipelines, LastPipelineID: 501}}}
+	if err := saveProgress(conn, &seeded); err != nil {
 		t.Fatalf("failed to seed progress: %v", err)
 	}
 
