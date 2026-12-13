@@ -2,7 +2,7 @@
 # The database lease
 
 Models `takeLease`, `renewLease` and `touchLease` (`internal/db/lease.go`).
-Times are milliseconds on one shared clock unless stated.
+Times are milliseconds on one shared clock.
 -/
 namespace Proofs.Db.Lease
 
@@ -33,15 +33,18 @@ theorem exclusive_if_holder_stops (r : Row) (who now ttl holderStops : Nat) (r' 
     (h : take (some r) who now ttl = some r') (changed : r'.owner ≠ r.owner) : holderStops < now :=
   Nat.lt_of_le_of_lt stops (takeover_only_expired r who now ttl r' h changed)
 
-/-- The holder's test at a renewal tick that failed: has it lost the lease? -/
-def noticesLoss (now renewed ttl : Nat) : Bool := ttl ≤ now - renewed
+/-- When the holder's expiry timer fires: a TTL after its last successful attempt began. -/
+def deadline (attempt ttl : Nat) : Nat := attempt + ttl
 
 /--
-**LEASE-4.** Under failing renewals and one clock, the overlap is bounded: a
-tick at least a TTL after `renewed` notices.
+**LEASE-3.** Nobody takes a lease over before its holder has stopped: the row's
+expiry was computed at `written`, after the attempt began.
 -/
-theorem loss_noticed (now renewed ttl : Nat) (h : renewed + ttl ≤ now) :
-    noticesLoss now renewed ttl = true := by
-  simp [noticesLoss]; omega
+theorem holders_exclusive (holder who attempt written now ttl : Nat) (r' : Row)
+    (later : attempt ≤ written)
+    (h : take (some ⟨holder, written + ttl⟩) who now ttl = some r') (changed : r'.owner ≠ holder) :
+    deadline attempt ttl < now :=
+  exclusive_if_holder_stops ⟨holder, written + ttl⟩ who now ttl _ r'
+    (by simp [deadline]; omega) h changed
 
 end Proofs.Db.Lease
