@@ -15,6 +15,22 @@ type CommitAuthorship interface {
 	Authored(ctx context.Context, push *Push) (int64, error)
 }
 
+// ProjectScoped is a CommitAuthorship that can be narrowed to the pushes of
+// one project, satisfied by *Counter.
+type ProjectScoped interface {
+	ForProject(projectID int64) CommitAuthorship
+}
+
+// ForProject narrows counter to the pushes of projectID when it supports
+// it, and returns it unchanged otherwise.
+func ForProject(counter CommitAuthorship, projectID int64) CommitAuthorship {
+	if scoped, ok := counter.(ProjectScoped); ok {
+		return scoped.ForProject(projectID)
+	}
+
+	return counter
+}
+
 // AuthoredCommits credits a branch push event's author with the commits of
 // the push they authored. Other events, and a nil counter, yield nothing.
 func AuthoredCommits(ctx context.Context, counter CommitAuthorship, event *gitlab.ProjectEvent) ([]activity.Event, error) {

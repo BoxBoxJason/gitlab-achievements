@@ -2,6 +2,7 @@ package backfill
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
@@ -49,4 +50,42 @@ type excludedUsers map[int64]bool
 
 func (e excludedUsers) Excludes(_ context.Context, gitlabUserID int64, _ string) (bool, error) {
 	return e[gitlabUserID], nil
+}
+
+// scopedAuthorship records the projects it is narrowed to, crediting every
+// commit through the narrowed counter.
+type scopedAuthorship struct {
+	scopes   []int64
+	narrowed countingAuthorship
+}
+
+func (*scopedAuthorship) Authored(_ context.Context, _ *eventsapi.Push) (int64, error) {
+	return 0, errors.New("expected the project-scoped counter to be used")
+}
+
+func (s *scopedAuthorship) ForProject(projectID int64) eventsapi.CommitAuthorship {
+	s.scopes = append(s.scopes, projectID)
+
+	return &s.narrowed
+}
+
+func TestRun_CountsEachProjectsCommitsThroughACounterScopedToIt(t *testing.T) {
+	t.Parallel()
+
+	read := oneProjectInstance()
+	read.projects = append(read.projects, groupProject(2))
+	commits := &scopedAuthorship{}
+
+	_, err := Run(t.Context(), read, testConn(t), &recorder{}, &Options{Commits: commits})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if len(commits.scopes) != 2 || commits.scopes[0] != 1 || commits.scopes[1] != 2 {
+		t.Errorf("expected projects 1 and 2 scoped, got %v", commits.scopes)
+	}
+
+	if commits.narrowed.calls != 1 {
+		t.Errorf("expected the push to be counted by the scoped counter, got %d calls", commits.narrowed.calls)
+	}
 }
