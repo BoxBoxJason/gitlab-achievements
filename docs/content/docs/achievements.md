@@ -17,7 +17,7 @@ The catalog is 30 criteria, eleven tiers each, 330 GitLab achievements in total.
 | **Collaboration** | emoji reactions given, wiki pages created, projects contributed to |
 | **Engagement** | days active, longest activity streak, night owl days, early bird days |
 
-Tiers are numbered in Roman numerals off a shared title: `Committer I` through `Committer XI`, `Firefighter I` through `Firefighter XI`. Every tier of a criteria is drawn from one piece of art, because eleven pieces of art per criteria would be eleven reasons never to ship a new one. Icons come from the VS Code extension's set where a criteria matches; the rest ship without one for now.
+Tiers are numbered in Roman numerals off a shared title: `Committer I` through `Committer XI`, `Firefighter I` through `Firefighter XI`. Every tier of a criteria is drawn from one piece of art, because eleven pieces of art per criteria would be eleven reasons never to ship a new one. Every criteria has an icon, most of them drawn by `internal/catalog/assets/gen.py`.
 
 GitLab only names a tier in the tooltip, so each tier's avatar carries a marker in its bottom-right corner telling it apart at a glance. Its colour is the tier's band, and its pips count the tier within the band:
 
@@ -91,7 +91,7 @@ The streak awarded is the longest run a user ever managed, not their current one
 
 Projects contributed to works the same way, off the set of projects each user has done anything in rather than a running total, so a thousand commits to one project are one project. Activity tied to no project, which is only ever a wiki page, is left out of it.
 
-A merge request landing is the one activity that does not feed the day criteria.
+A merge request landing is the one activity that does not feed the day criteria. It is credited to the author, but somebody else may have merged it, and a teammate merging your work at 3am is neither your active day nor your late night.
 
 ## Counting commits
 
@@ -103,7 +103,7 @@ GitLab has no user ID on a commit, only an author email, so the app reads each p
 
 A pipeline fixes the build when it passes on a branch whose previous pipeline to finish had failed. Canceled and skipped pipelines in between are passed over, since they say nothing either way. Retrying a failed pipeline into success does not count: a retry keeps the pipeline's ID, so the pipeline before it on the branch is the one it is judged against, and getting a flaky job through on its second try is not fixing anything.
 
-The live path asks GitLab how the previous pipeline ended each time one passes, one extra request per passing pipeline. Reconciliation asks once per branch, however many of the branch's pipelines passed in its window. The backfill walks a project's pipelines in order anyway, so it already knows. Within a bounded `BACKFILL_SINCE` window it asks GitLab about a branch's first passing pipeline, whose predecessor is outside the window. It is credited to the author, but somebody else merged it, and a teammate merging your work at 3am is neither your active day nor your late night.
+The live path asks GitLab how the previous pipeline ended each time one passes, one extra request per passing pipeline. Reconciliation asks once per branch, however many of the branch's pipelines passed in its window. The backfill walks a project's pipelines in order anyway, so it already knows. Within a bounded `BACKFILL_SINCE` window it asks GitLab about a branch's first passing pipeline, whose predecessor is outside the window.
 
 ## What is missing, and why
 
@@ -111,10 +111,21 @@ The live path asks GitLab how the previous pipeline ended each time one passes, 
 
 **A resolved discussion can arrive late.** GitLab 19.5 sends no webhook for resolving a thread while others on the merge request stay open, so the app reads the merge request's discussions when its last thread is resolved and when it is merged or closed. A resolution is counted at the latest then, dated by when it happened.
 
-**Anything that needs to watch an editor is gone.** Lines of code, files created, per-language breakdowns, tabs, extensions, themes, debugger sessions, terminal tasks, time spent: the VS Code extension has all of them and a server has no equivalent for any of them.
+**Anything that needs to watch an editor is gone.** Tabs, extensions, themes, debugger sessions, terminal tasks, time spent: the VS Code extension has all of them and a server has no equivalent for any of them.
+
+**Files and lines are reported but not counted.** A push hook lists the files each commit added, modified and removed, for up to 20 commits, and since GitLab 19.6 the merge hook of Enterprise Edition carries the merge request's line counts. Nothing the backfill reads has either.
 
 **Two git criteria are missing for subtler reasons.** An amend is indistinguishable from an ordinary commit once pushed, and the Events API does not report whether a push was forced.
 
-**Three event types the hooks subscribe to earn nothing**, for want of anyone to credit. Vulnerability payloads carry no user at all. Release payloads do not either, but the releases API names the author, so a release hook is followed by one read of the release it announces. Member payloads name the member rather than whoever added them. Feature flag payloads carry a user but no identifier for the change, so a second toggle of one flag cannot be told apart from a redelivery of the first. Milestone events have no payload type in the API client to parse.
+**Some event types the hooks subscribe to earn nothing:**
+
+| Event | Why |
+| --- | --- |
+| Vulnerability | Names who confirmed, dismissed or resolved it, by user ID. No criteria reads it yet. |
+| Milestone | Names nobody. The Events API names who closed a project milestone. No criteria reads it yet. |
+| Member | Names the member, not whoever added them. |
+| Feature flag | Names a user but carries no identifier for the change, so a second toggle of one flag cannot be told apart from a redelivery of the first. |
+
+Release payloads name nobody either, but the releases API names the author, so a release hook is followed by one read of the release it announces.
 
 The hooks stay subscribed to all of them, so adding a criteria later is a code change rather than a re-registration across every project on your instance.
