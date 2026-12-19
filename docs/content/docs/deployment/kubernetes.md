@@ -114,7 +114,7 @@ This is not a high-availability workload. Nothing is lost while it restarts: del
 
 ## Startup, probes and timing
 
-Bootstrap runs before the server listens. It verifies both tokens and creates 330 achievements. Nothing answers until that finishes, and the startup probe grants it 10 minutes by default, which a first install's avatar uploads fit in comfortably. If a start ever needs longer, raise it:
+Bootstrap runs before the server listens. It verifies both tokens and creates 341 achievements. Nothing answers until that finishes, and the startup probe grants it 10 minutes by default, which a first install's avatar uploads fit in comfortably. If a start ever needs longer, raise it:
 
 ```yaml
 startupProbe:

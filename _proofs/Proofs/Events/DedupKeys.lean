@@ -43,6 +43,27 @@ theorem join_injective : ∀ {xs ys : List Str}, xs.length = ys.length →
       (fun f hf => hx f (List.mem_cons_of_mem _ hf)) (fun f hf => hy f (List.mem_cons_of_mem _ hf)) rest
     rw [e, this]
 
+/--
+**KEY-7.** Keys with different numbers of fields never collide, so an activity
+keyed by appending its kind to another's key is never taken for it.
+-/
+theorem lengths_disjoint : ∀ {xs ys : List Str}, xs ≠ [] → ys ≠ [] →
+    (∀ f ∈ xs, ':' ∉ f) → (∀ f ∈ ys, ':' ∉ f) → xs.length ≠ ys.length → join xs ≠ join ys
+  | [], _, h, _, _, _, _ => absurd rfl h
+  | _ :: _, [], _, h, _, _, _ => absurd rfl h
+  | [_], [_], _, _, _, _, hl => absurd rfl hl
+  | [x], y :: y' :: ys, _, _, hx, _, _ => fun e => by
+    have : ':' ∈ x := by simp only [join] at e; rw [e]; simp
+    exact hx x (by simp) this
+  | x :: x' :: xs, [y], _, _, _, hy, _ => fun e => by
+    have : ':' ∈ y := by simp only [join] at e; rw [← e]; simp
+    exact hy y (by simp) this
+  | x :: x' :: xs, y :: y' :: ys, _, _, hx, hy, hl => fun e => by
+    simp only [join] at e
+    exact lengths_disjoint (xs := x' :: xs) (ys := y' :: ys) (by simp) (by simp)
+      (fun f hf => hx f (List.mem_cons_of_mem _ hf)) (fun f hf => hy f (List.mem_cons_of_mem _ hf))
+      (by simpa using hl) (split_first (hx x (by simp)) (hy y (by simp)) e).2
+
 /-- **KEY-2.** Keys of different families never collide: their first fields differ. -/
 theorem family_disjoint {f g b d : Str} (hf : ':' ∉ f) (hg : ':' ∉ g) (h : f ≠ g) :
     f ++ ':' :: b ≠ g ++ ':' :: d :=

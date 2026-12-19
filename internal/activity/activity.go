@@ -49,6 +49,9 @@ const (
 	KindIssueOpened Kind = "issue_opened"
 	// KindIssueClosed is an issue closed.
 	KindIssueClosed Kind = "issue_closed"
+	// KindIncidentClosed is a closed issue of type incident. It accompanies a
+	// KindIssueClosed event.
+	KindIncidentClosed Kind = "incident_closed"
 	// KindComment is a user note on an issue, merge request, commit or
 	// snippet.
 	KindComment Kind = "comment"

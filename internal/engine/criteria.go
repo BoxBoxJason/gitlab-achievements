@@ -23,6 +23,7 @@ var kindCriteria = map[activity.Kind][]string{
 	activity.KindMergeRequestClosed:     {catalog.CriteriaMergeRequestsClosed},
 	activity.KindIssueOpened:            {catalog.CriteriaIssuesOpened},
 	activity.KindIssueClosed:            {catalog.CriteriaIssuesClosed},
+	activity.KindIncidentClosed:         {catalog.CriteriaIncidentsClosed},
 	activity.KindComment:                {catalog.CriteriaComments},
 	activity.KindReviewComment:          {catalog.CriteriaReviewComments},
 	activity.KindDiscussionResolved:     {catalog.CriteriaDiscussionsResolved},

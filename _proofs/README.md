@@ -50,9 +50,10 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | ENG-STREAK-1, 2 | Both the incremental and the full computation give the longest run. |
 | ENG-STREAK-3, 4, 5 | Long-run bisection and span counting return the true run length. |
 | ENG-TZ-1, 2 | An instant counts on the same day and hour whatever offset it was reported in. |
-| CAT-1 to 7 | 30 criteria of 11 tiers, increasing thresholds and rewards, no overflow, unique names, every criteria fed. |
+| CAT-1 to 7 | 31 criteria of 11 tiers, increasing thresholds and rewards, no overflow, unique names, every criteria fed. |
 | CAT-BADGE-1, 2 | Tier markers are distinct and fit the art. |
 | KEY-1, 2 | Keys determine their fields and families never collide. |
+| KEY-7 | An activity derived from another is never taken for it. |
 | KEY-3, 4, 6 | Producers agree on every branch name; keys are unique while no ref revisits a SHA. |
 | AUTH-1, 2, 3 | Credited commits never exceed the push; no email, no credit. |
 | GRAPH-1, 2, 3, 4 | A finished graph walk returns exactly `before..after`, each step visits a new commit, and generations order commits. |

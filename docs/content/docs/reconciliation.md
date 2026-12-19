@@ -33,7 +33,7 @@ This matters more than it looks. GitLab never revokes an award, so a counter inf
 
 ## What it cannot heal
 
-The Events API has no representation for jobs, deployments, emoji reactions, resolved discussions or fast merges, so a lost delivery of one of those stays lost. That is the right direction to be wrong in: the sync undercounts what it cannot see rather than guessing at it under a key that would not match.
+The Events API has no representation for jobs, deployments, emoji reactions, resolved discussions, fast merges or incidents, so a lost delivery of one of those stays lost. That is the right direction to be wrong in: the sync undercounts what it cannot see rather than guessing at it under a key that would not match.
 
 ## Running it
 

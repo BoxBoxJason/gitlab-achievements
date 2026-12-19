@@ -20,7 +20,7 @@ Per project:
 
 Between them that covers most of the catalog, including the engagement criteria: every dated activity also records the day it happened on, which is what streaks and the night owl and early bird criteria are derived from.
 
-Five criteria have no Events API equivalent at all (deployments, jobs, emoji, discussion resolutions, fast merges). Those only ever advance from live deliveries, so they start at zero on a freshly bootstrapped instance however long it has existed.
+Six criteria have no Events API equivalent at all (deployments, jobs, emoji, discussion resolutions, fast merges, incidents closed). Those only ever advance from live deliveries, so they start at zero on a freshly bootstrapped instance however long it has existed.
 
 ## How it behaves
 

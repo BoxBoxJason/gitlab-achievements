@@ -504,6 +504,21 @@ def fix(c):
     c.outline()
 
 
+@icon
+def siren(c):
+    """Incident Responder - a beacon, lit."""
+    for x0, y0, x1, y1 in ((16, 1, 16, 4), (4, 6, 7, 9), (28, 6, 25, 9),
+                           (1, 16, 4, 16), (30, 16, 27, 16)):
+        c.line(x0, y0, x1, y1, 'Y', 2)
+    c.disc(16, 16, 8.5, 'R')
+    c.rect(8, 16, 17, 9, 'R')
+    c.shade('R', 'r', lambda x, y: x > 19)
+    c.rect(11, 12, 3, 8, 'W')           # glint
+    c.rect(4, 24, 24, 5, 'S')           # base
+    c.shade('S', 's', lambda x, y: y > 26)
+    c.outline()
+
+
 # ------------------------------------------------------------- CI/CD
 
 @icon

@@ -200,7 +200,6 @@ func (f *fixture) run(t *testing.T) []expectation {
 	// Issues.
 	issue, _, err := gl.Issues.CreateIssue(pid, &gitlab.CreateIssueOptions{Title: new("Something is off")}, as(alice))
 	must(t, err)
-	expect(alice, "issues_opened", 1, true, false, "open issue #1")
 
 	_, _, err = gl.Notes.CreateIssueNote(pid, issue.IID, &gitlab.CreateIssueNoteOptions{Body: new("Repro attached")}, as(alice))
 	must(t, err)
@@ -211,7 +210,17 @@ func (f *fixture) run(t *testing.T) []expectation {
 
 	_, _, err = gl.Issues.UpdateIssue(pid, issue.IID, &gitlab.UpdateIssueOptions{StateEvent: new("close")}, as(bob))
 	must(t, err)
-	expect(bob, "issues_closed", 1, true, false, "close issue #1")
+
+	incident, _, err := gl.Issues.CreateIssue(pid, &gitlab.CreateIssueOptions{
+		Title: new("Everything is down"), IssueType: new("incident"),
+	}, as(alice))
+	must(t, err)
+	expect(alice, "issues_opened", 2, true, false, "open issue #1 and incident #2")
+
+	_, _, err = gl.Issues.UpdateIssue(pid, incident.IID, &gitlab.UpdateIssueOptions{StateEvent: new("close")}, as(bob))
+	must(t, err)
+	expect(bob, "issues_closed", 2, true, false, "close issue #1 and incident #2")
+	expect(bob, "incidents_closed", 1, true, true, "close incident #2")
 
 	// Comments on the two remaining things one can comment on.
 	head := f.head(t, "main")

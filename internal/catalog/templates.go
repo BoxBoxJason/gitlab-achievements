@@ -201,5 +201,15 @@ func issueTemplates() []Template {
 			Curve:       StandardHardCurve,
 			MaxTier:     maxTier,
 		},
+		{
+			CriteriaKey: CriteriaIncidentsClosed,
+			Category:    CategoryIssues,
+			Title:       "Incident Responder %s",
+			Description: "Close %d incidents.",
+			First:       "Close your first incident.",
+			AvatarPath:  "assets/siren.png",
+			Curve:       StandardInfernalCurve,
+			MaxTier:     maxTier,
+		},
 	}
 }

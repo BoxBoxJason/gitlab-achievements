@@ -175,6 +175,46 @@ func TestNormalize_IssueActions(t *testing.T) {
 	}
 }
 
+func TestNormalize_ClosingAnIncidentAlsoCountsTheIncident(t *testing.T) {
+	t.Parallel()
+
+	incident := func(action, issueType string) []activity.Event {
+		return normalize(&gitlab.IssueEvent{
+			User: &gitlab.EventUser{ID: 10, Username: "alice"},
+			ObjectAttributes: gitlab.IssueEventObjectAttributes{
+				ID: 88, ProjectID: 1, Action: action, Type: issueType, UpdatedAt: "2026-03-04 11:30:00 UTC",
+			},
+		}, receivedAt)
+	}
+
+	closed := incident("close", "Incident")
+	if len(closed) != 2 || closed[0].Kind != activity.KindIssueClosed || closed[1].Kind != activity.KindIncidentClosed {
+		t.Fatalf("expected a closed issue and a closed incident, got %v", kindsOf(closed))
+	}
+
+	if closed[0].DedupKey != "issue:88:closed" || closed[1].DedupKey != "issue:88:closed:incident_closed" {
+		t.Errorf("expected the incident keyed apart from its issue, got %q and %q", closed[0].DedupKey, closed[1].DedupKey)
+	}
+
+	if closed[1].ActorID != 10 || closed[1].ProjectID != 1 || !closed[1].OccurredAt.Equal(closed[0].OccurredAt) {
+		t.Errorf("expected the incident credited like its issue, got %+v", closed[1])
+	}
+
+	for _, issueType := range []string{"Issue", "Task", ""} {
+		if events := incident("close", issueType); len(events) != 1 {
+			t.Errorf("type %q: expected only a closed issue, got %v", issueType, kindsOf(events))
+		}
+	}
+
+	for _, action := range []string{"open", "reopen", "update"} {
+		for _, event := range incident(action, "Incident") {
+			if event.Kind == activity.KindIncidentClosed {
+				t.Errorf("action %q: expected no closed incident", action)
+			}
+		}
+	}
+}
+
 func TestNormalize_UnhandledPayloadYieldsNothing(t *testing.T) {
 	t.Parallel()
 

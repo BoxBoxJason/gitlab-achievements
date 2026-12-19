@@ -35,6 +35,9 @@ const (
 	wikiActionCreate = "create"
 )
 
+// issueTypeIncident is the object_attributes.type of an incident.
+const issueTypeIncident = "Incident"
+
 // diffNoteType is the type of a note left on a line of a diff.
 const diffNoteType = "DiffNote"
 
@@ -197,7 +200,9 @@ func normalizeTagPush(event *gitlab.TagEvent, receivedAt time.Time) []activity.E
 }
 
 // normalizeIssue maps an issue event's action onto the activity it
-// represents.
+// represents. Closing an incident also counts as KindIncidentClosed.
+//
+// Proof: KEY-7 in _proofs/Proofs/Events/DedupKeys.lean.
 func normalizeIssue(event *gitlab.IssueEvent, receivedAt time.Time) []activity.Event {
 	if event == nil || event.User == nil || event.User.ID == 0 {
 		return nil
@@ -224,7 +229,7 @@ func normalizeIssue(event *gitlab.IssueEvent, receivedAt time.Time) []activity.E
 		occurredAt = attrs.CreatedAt
 	}
 
-	return []activity.Event{{
+	base := activity.Event{
 		OccurredAt:     parseActionTime(occurredAt, receivedAt),
 		Kind:           kind,
 		DedupKey:       fmt.Sprintf("issue:%d:%s", attrs.ID, suffix),
@@ -233,5 +238,11 @@ func normalizeIssue(event *gitlab.IssueEvent, receivedAt time.Time) []activity.E
 		ActorID:        event.User.ID,
 		ProjectID:      attrs.ProjectID,
 		Count:          1,
-	}}
+	}
+
+	if kind == activity.KindIssueClosed && strings.EqualFold(attrs.Type, issueTypeIncident) {
+		return []activity.Event{base, activityFrom(&base, activity.KindIncidentClosed, 1)}
+	}
+
+	return []activity.Event{base}
 }
