@@ -234,4 +234,4 @@ Everything is served on one port, `LISTEN_ADDR`.
 
 `/healthz` and `/readyz` are unauthenticated by design.
 
-Bootstrap (migrations, token checks, achievement sync) runs before the server listens, so nothing answers during it. On a first install it uploads 352 achievement avatars, so give your health checks some room: a startup probe on Kubernetes, a `start_period` anywhere else. Webhook registration is not part of it: it runs in the background once the server is up, however many projects the instance holds, and `/readyz` does not wait for it.
+Bootstrap (migrations, token checks, achievement sync) runs before the server listens, so nothing answers during it. On a first install it uploads 363 achievement avatars, so give your health checks some room: a startup probe on Kubernetes, a `start_period` anywhere else. Webhook registration is not part of it: it runs in the background once the server is up, however many projects the instance holds, and `/readyz` does not wait for it.

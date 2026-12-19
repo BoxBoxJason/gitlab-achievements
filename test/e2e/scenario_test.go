@@ -222,6 +222,13 @@ func (f *fixture) run(t *testing.T) []expectation {
 	expect(bob, "issues_closed", 2, true, false, "close issue #1 and incident #2")
 	expect(bob, "incidents_closed", 1, true, true, "close incident #2")
 
+	milestone, _, err := gl.Milestones.CreateMilestone(pid, &gitlab.CreateMilestoneOptions{Title: new("v1")}, as(alice))
+	must(t, err)
+
+	_, _, err = gl.Milestones.UpdateMilestone(pid, milestone.ID, &gitlab.UpdateMilestoneOptions{StateEvent: new("close")}, as(bob))
+	must(t, err)
+	expect(bob, "milestones_closed", 1, true, false, "close milestone v1")
+
 	// Comments on the two remaining things one can comment on.
 	head := f.head(t, "main")
 

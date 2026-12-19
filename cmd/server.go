@@ -166,6 +166,7 @@ func buildServer(
 
 	readClient := deps.readClient
 	receiver := webhook.NewReceiver(deps.cfg.WebhookSecret, queue, webhook.WithDiscussions(readClient), webhook.WithReleases(readClient),
+		webhook.WithEvents(readClient),
 		webhook.WithPipelineHistory(readClient), webhook.WithAuthorship(eventsapi.NewCounter(deps.writeClient, readClient)))
 
 	return newHTTPServer(deps.cfg, deps.sqlDB, readClient, receiver, readAPI, site), nil

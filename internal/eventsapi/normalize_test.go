@@ -127,9 +127,14 @@ func TestNormalizeProjectEvent(t *testing.T) {
 			want:  []kindWeight{},
 		},
 		{
-			name:  "milestone activity is not tracked",
+			name:  "opening a milestone is not tracked",
 			event: &gitlab.ProjectEvent{ID: 14, AuthorID: 10, TargetType: "Milestone", ActionName: "opened"},
 			want:  []kindWeight{},
+		},
+		{
+			name:  "closing a milestone",
+			event: &gitlab.ProjectEvent{ID: 16, AuthorID: 10, TargetType: "Milestone", ActionName: "closed"},
+			want:  []kindWeight{{activity.KindMilestoneClosed, 1}},
 		},
 		{
 			name:  "authorless activity has nobody to award",

@@ -69,6 +69,15 @@ func TestNormalizeProjectEvent_KeyShapes(t *testing.T) {
 			want: "issue:4400:opened",
 		},
 		{
+			name: "a milestone is keyed on the milestone",
+			event: &gitlab.ProjectEvent{
+				ID: 8, ProjectID: 7, AuthorID: 10,
+				TargetType: "Milestone", TargetID: 6600, ActionName: "closed",
+			},
+			kind: activity.KindMilestoneClosed,
+			want: "milestone:6600:closed",
+		},
+		{
 			name: "a comment is keyed on the note",
 			event: &gitlab.ProjectEvent{
 				ID: 6, ProjectID: 7, AuthorID: 10,

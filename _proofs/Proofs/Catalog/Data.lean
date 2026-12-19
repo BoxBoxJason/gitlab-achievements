@@ -27,6 +27,7 @@ def criteria : List String := [
   "issues_closed",
   "incidents_closed",
   "vulnerabilities_resolved",
+  "milestones_closed",
   "pipelines_run",
   "pipelines_succeeded",
   "pipelines_failed",
@@ -277,6 +278,19 @@ def ladder17 : List Entry := [
   ⟨"vulnerabilities_resolved", "Bug Hunter XI", 11, 50000, 50000⟩]
 
 def ladder18 : List Entry := [
+  ⟨"milestones_closed", "Finish Line I", 1, 1, 1⟩,
+  ⟨"milestones_closed", "Finish Line II", 2, 3, 3⟩,
+  ⟨"milestones_closed", "Finish Line III", 3, 5, 5⟩,
+  ⟨"milestones_closed", "Finish Line IV", 4, 10, 10⟩,
+  ⟨"milestones_closed", "Finish Line V", 5, 50, 50⟩,
+  ⟨"milestones_closed", "Finish Line VI", 6, 100, 100⟩,
+  ⟨"milestones_closed", "Finish Line VII", 7, 500, 500⟩,
+  ⟨"milestones_closed", "Finish Line VIII", 8, 1000, 1000⟩,
+  ⟨"milestones_closed", "Finish Line IX", 9, 5000, 5000⟩,
+  ⟨"milestones_closed", "Finish Line X", 10, 10000, 10000⟩,
+  ⟨"milestones_closed", "Finish Line XI", 11, 50000, 50000⟩]
+
+def ladder19 : List Entry := [
   ⟨"pipelines_run", "Pipeline Operator I", 1, 2, 1⟩,
   ⟨"pipelines_run", "Pipeline Operator II", 2, 10, 3⟩,
   ⟨"pipelines_run", "Pipeline Operator III", 3, 20, 5⟩,
@@ -289,7 +303,7 @@ def ladder18 : List Entry := [
   ⟨"pipelines_run", "Pipeline Operator X", 10, 100000, 10000⟩,
   ⟨"pipelines_run", "Pipeline Operator XI", 11, 200000, 50000⟩]
 
-def ladder19 : List Entry := [
+def ladder20 : List Entry := [
   ⟨"pipelines_succeeded", "All Green I", 1, 2, 1⟩,
   ⟨"pipelines_succeeded", "All Green II", 2, 10, 3⟩,
   ⟨"pipelines_succeeded", "All Green III", 3, 20, 5⟩,
@@ -302,7 +316,7 @@ def ladder19 : List Entry := [
   ⟨"pipelines_succeeded", "All Green X", 10, 100000, 10000⟩,
   ⟨"pipelines_succeeded", "All Green XI", 11, 200000, 50000⟩]
 
-def ladder20 : List Entry := [
+def ladder21 : List Entry := [
   ⟨"pipelines_failed", "Firefighter I", 1, 1, 1⟩,
   ⟨"pipelines_failed", "Firefighter II", 2, 3, 3⟩,
   ⟨"pipelines_failed", "Firefighter III", 3, 5, 5⟩,
@@ -315,7 +329,7 @@ def ladder20 : List Entry := [
   ⟨"pipelines_failed", "Firefighter X", 10, 10000, 10000⟩,
   ⟨"pipelines_failed", "Firefighter XI", 11, 50000, 50000⟩]
 
-def ladder21 : List Entry := [
+def ladder22 : List Entry := [
   ⟨"pipelines_fixed", "Back to Green I", 1, 1, 1⟩,
   ⟨"pipelines_fixed", "Back to Green II", 2, 3, 3⟩,
   ⟨"pipelines_fixed", "Back to Green III", 3, 5, 5⟩,
@@ -328,7 +342,7 @@ def ladder21 : List Entry := [
   ⟨"pipelines_fixed", "Back to Green X", 10, 10000, 10000⟩,
   ⟨"pipelines_fixed", "Back to Green XI", 11, 50000, 50000⟩]
 
-def ladder22 : List Entry := [
+def ladder23 : List Entry := [
   ⟨"jobs_run", "Assembly Line I", 1, 2, 1⟩,
   ⟨"jobs_run", "Assembly Line II", 2, 10, 3⟩,
   ⟨"jobs_run", "Assembly Line III", 3, 20, 5⟩,
@@ -341,7 +355,7 @@ def ladder22 : List Entry := [
   ⟨"jobs_run", "Assembly Line X", 10, 100000, 10000⟩,
   ⟨"jobs_run", "Assembly Line XI", 11, 200000, 50000⟩]
 
-def ladder23 : List Entry := [
+def ladder24 : List Entry := [
   ⟨"deployments", "Ship It I", 1, 1, 1⟩,
   ⟨"deployments", "Ship It II", 2, 5, 3⟩,
   ⟨"deployments", "Ship It III", 3, 10, 5⟩,
@@ -354,7 +368,7 @@ def ladder23 : List Entry := [
   ⟨"deployments", "Ship It X", 10, 50000, 10000⟩,
   ⟨"deployments", "Ship It XI", 11, 100000, 50000⟩]
 
-def ladder24 : List Entry := [
+def ladder25 : List Entry := [
   ⟨"deployments_succeeded", "Stuck the Landing I", 1, 1, 1⟩,
   ⟨"deployments_succeeded", "Stuck the Landing II", 2, 5, 3⟩,
   ⟨"deployments_succeeded", "Stuck the Landing III", 3, 10, 5⟩,
@@ -367,7 +381,7 @@ def ladder24 : List Entry := [
   ⟨"deployments_succeeded", "Stuck the Landing X", 10, 50000, 10000⟩,
   ⟨"deployments_succeeded", "Stuck the Landing XI", 11, 100000, 50000⟩]
 
-def ladder25 : List Entry := [
+def ladder26 : List Entry := [
   ⟨"emoji_awarded", "Reaction Time I", 1, 2, 1⟩,
   ⟨"emoji_awarded", "Reaction Time II", 2, 10, 3⟩,
   ⟨"emoji_awarded", "Reaction Time III", 3, 20, 5⟩,
@@ -380,7 +394,7 @@ def ladder25 : List Entry := [
   ⟨"emoji_awarded", "Reaction Time X", 10, 100000, 10000⟩,
   ⟨"emoji_awarded", "Reaction Time XI", 11, 200000, 50000⟩]
 
-def ladder26 : List Entry := [
+def ladder27 : List Entry := [
   ⟨"wiki_pages_created", "Librarian I", 1, 1, 1⟩,
   ⟨"wiki_pages_created", "Librarian II", 2, 3, 3⟩,
   ⟨"wiki_pages_created", "Librarian III", 3, 5, 5⟩,
@@ -393,7 +407,7 @@ def ladder26 : List Entry := [
   ⟨"wiki_pages_created", "Librarian X", 10, 10000, 10000⟩,
   ⟨"wiki_pages_created", "Librarian XI", 11, 50000, 50000⟩]
 
-def ladder27 : List Entry := [
+def ladder28 : List Entry := [
   ⟨"projects_contributed", "Globetrotter I", 1, 1, 1⟩,
   ⟨"projects_contributed", "Globetrotter II", 2, 3, 3⟩,
   ⟨"projects_contributed", "Globetrotter III", 3, 5, 5⟩,
@@ -406,7 +420,7 @@ def ladder27 : List Entry := [
   ⟨"projects_contributed", "Globetrotter X", 10, 10000, 10000⟩,
   ⟨"projects_contributed", "Globetrotter XI", 11, 50000, 50000⟩]
 
-def ladder28 : List Entry := [
+def ladder29 : List Entry := [
   ⟨"active_days", "Regular I", 1, 1, 1⟩,
   ⟨"active_days", "Regular II", 2, 5, 3⟩,
   ⟨"active_days", "Regular III", 3, 10, 5⟩,
@@ -419,7 +433,7 @@ def ladder28 : List Entry := [
   ⟨"active_days", "Regular X", 10, 50000, 10000⟩,
   ⟨"active_days", "Regular XI", 11, 100000, 50000⟩]
 
-def ladder29 : List Entry := [
+def ladder30 : List Entry := [
   ⟨"activity_streak", "Connection Streak I", 1, 1, 1⟩,
   ⟨"activity_streak", "Connection Streak II", 2, 2, 3⟩,
   ⟨"activity_streak", "Connection Streak III", 3, 3, 5⟩,
@@ -432,7 +446,7 @@ def ladder29 : List Entry := [
   ⟨"activity_streak", "Connection Streak X", 10, 180, 10000⟩,
   ⟨"activity_streak", "Connection Streak XI", 11, 365, 50000⟩]
 
-def ladder30 : List Entry := [
+def ladder31 : List Entry := [
   ⟨"night_owl_days", "Night Owl I", 1, 1, 1⟩,
   ⟨"night_owl_days", "Night Owl II", 2, 3, 3⟩,
   ⟨"night_owl_days", "Night Owl III", 3, 5, 5⟩,
@@ -445,7 +459,7 @@ def ladder30 : List Entry := [
   ⟨"night_owl_days", "Night Owl X", 10, 10000, 10000⟩,
   ⟨"night_owl_days", "Night Owl XI", 11, 50000, 50000⟩]
 
-def ladder31 : List Entry := [
+def ladder32 : List Entry := [
   ⟨"early_bird_days", "Early Bird I", 1, 1, 1⟩,
   ⟨"early_bird_days", "Early Bird II", 2, 3, 3⟩,
   ⟨"early_bird_days", "Early Bird III", 3, 5, 5⟩,
@@ -459,7 +473,7 @@ def ladder31 : List Entry := [
   ⟨"early_bird_days", "Early Bird XI", 11, 50000, 50000⟩]
 
 def ladders : List (List Entry) := [
-  ladder0, ladder1, ladder2, ladder3, ladder4, ladder5, ladder6, ladder7, ladder8, ladder9, ladder10, ladder11, ladder12, ladder13, ladder14, ladder15, ladder16, ladder17, ladder18, ladder19, ladder20, ladder21, ladder22, ladder23, ladder24, ladder25, ladder26, ladder27, ladder28, ladder29, ladder30, ladder31]
+  ladder0, ladder1, ladder2, ladder3, ladder4, ladder5, ladder6, ladder7, ladder8, ladder9, ladder10, ladder11, ladder12, ladder13, ladder14, ladder15, ladder16, ladder17, ladder18, ladder19, ladder20, ladder21, ladder22, ladder23, ladder24, ladder25, ladder26, ladder27, ladder28, ladder29, ladder30, ladder31, ladder32]
 
 /-- Each activity kind with the counters one event of it creates. -/
 def fed : List (String × List String) := [
@@ -479,6 +493,7 @@ def fed : List (String × List String) := [
   ("issue_closed", ["active_days", "activity_streak", "early_bird_days", "issues_closed", "night_owl_days", "projects_contributed"]),
   ("incident_closed", ["active_days", "activity_streak", "early_bird_days", "incidents_closed", "night_owl_days", "projects_contributed"]),
   ("vulnerability_resolved", ["active_days", "activity_streak", "early_bird_days", "night_owl_days", "projects_contributed", "vulnerabilities_resolved"]),
+  ("milestone_closed", ["active_days", "activity_streak", "early_bird_days", "milestones_closed", "night_owl_days", "projects_contributed"]),
   ("comment", ["active_days", "activity_streak", "comments", "early_bird_days", "night_owl_days", "projects_contributed"]),
   ("review_comment", ["active_days", "activity_streak", "early_bird_days", "night_owl_days", "projects_contributed", "review_comments"]),
   ("pipeline_run", ["active_days", "activity_streak", "early_bird_days", "night_owl_days", "pipelines_run", "projects_contributed"]),

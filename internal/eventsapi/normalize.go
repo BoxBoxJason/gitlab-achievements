@@ -9,6 +9,7 @@
 //	tag push ...... tag_push:<project>:<ref>:<after>
 //	merge request . merge_request:<id>:<action>        (target_id)
 //	issue ......... issue:<id>:<action>                (target_id)
+//	milestone ..... milestone:<id>:closed              (target_id)
 //	comment ....... note:<id>                          (note.id)
 //	review comment  note:<id>:review_comment           (a DiffNote's note.id)
 //	pipeline ...... pipeline:<id>
@@ -143,7 +144,7 @@ func pushDedupKey(event *gitlab.ProjectEvent) string {
 }
 
 // targetActivities derives the activity a non-push event represents: one
-// action on one merge request, issue or note, keyed on the target.
+// action on one merge request, issue, milestone or note, keyed on the target.
 func targetActivities(event *gitlab.ProjectEvent, base *activity.Event) []activity.Event {
 	kind, key, ok := targetKind(event)
 	if !ok {
@@ -167,106 +168,6 @@ func reviewNote(event *gitlab.ProjectEvent) bool {
 	folded := strings.ToLower(strings.ReplaceAll(event.TargetType, "_", ""))
 
 	return folded == "diffnote" && normalizeTargetType(event.Note.NoteableType) == targetMergeRequest
-}
-
-// targetKind maps a non-push event onto its activity kind and dedup key,
-// reporting false for untracked events.
-func targetKind(event *gitlab.ProjectEvent) (activity.Kind, string, bool) {
-	action := strings.ToLower(event.ActionName)
-
-	switch normalizeTargetType(event.TargetType) {
-	case targetMergeRequest:
-		return mergeRequestKind(event, action)
-	case targetIssue:
-		kind, keyAction, ok := issueKind(action)
-		if !ok {
-			return "", "", false
-		}
-
-		return kind, fmt.Sprintf("issue:%d:%s", event.TargetID, keyAction), true
-	case targetNote:
-		// System notes are not user comments.
-		if action != actionCommented || event.Note.System {
-			return "", "", false
-		}
-
-		return activity.KindComment, fmt.Sprintf("note:%d", noteID(event)), true
-	case targetUnknown:
-		return "", "", false
-	}
-
-	return "", "", false
-}
-
-// noteID returns the note's ID, falling back to the event's target ID.
-func noteID(event *gitlab.ProjectEvent) int64 {
-	if event.Note.ID != 0 {
-		return event.Note.ID
-	}
-
-	return event.TargetID
-}
-
-// mergeRequestKind maps a merge request event's action onto its activity
-// kind and dedup key. Approval keys are scoped to the approver.
-func mergeRequestKind(event *gitlab.ProjectEvent, action string) (activity.Kind, string, bool) {
-	key := func(keyAction string) string {
-		return fmt.Sprintf("merge_request:%d:%s", event.TargetID, keyAction)
-	}
-
-	switch action {
-	case actionOpened:
-		return activity.KindMergeRequestOpened, key(keyActionOpened), true
-	case actionAccepted, actionMerged:
-		return activity.KindMergeRequestMerged, key(keyActionMerged), true
-	case actionApproved:
-		return activity.KindMergeRequestApproved,
-			fmt.Sprintf("%s:%d", key(keyActionApproved), event.AuthorID), true
-	case actionClosed:
-		return activity.KindMergeRequestClosed, key(keyActionClosed), true
-	}
-
-	return "", "", false
-}
-
-// issueKind maps an issue event's action onto its activity kind and the
-// action name its dedup key carries.
-func issueKind(action string) (activity.Kind, string, bool) {
-	switch action {
-	case actionOpened:
-		return activity.KindIssueOpened, keyActionOpened, true
-	case actionClosed:
-		return activity.KindIssueClosed, keyActionClosed, true
-	}
-
-	return "", "", false
-}
-
-// targetType is the canonical spelling of an event's target type.
-type targetType string
-
-const (
-	targetMergeRequest targetType = "mergerequest"
-	targetIssue        targetType = "issue"
-	targetNote         targetType = "note"
-	targetUnknown      targetType = ""
-)
-
-// normalizeTargetType folds GitLab's target type spellings, case and
-// separators ignored, onto a single value each. Work items are issues.
-func normalizeTargetType(raw string) targetType {
-	folded := strings.ToLower(strings.ReplaceAll(raw, "_", ""))
-
-	switch folded {
-	case "mergerequest":
-		return targetMergeRequest
-	case "issue", "workitem":
-		return targetIssue
-	case "note", "discussionnote", "diffnote":
-		return targetNote
-	}
-
-	return targetUnknown
 }
 
 // activityFrom specializes base to one kind, suffixing its dedup key with

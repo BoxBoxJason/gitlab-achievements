@@ -9,7 +9,7 @@ layout: hextra-home
 {{< /hextra/hero-headline >}}
 
 {{< hextra/hero-subtitle >}}
-  352 real GitLab Achievements across 32 criteria, awarded automatically from what your team already does, with EXP and an instance leaderboard on top.
+  363 real GitLab Achievements across 33 criteria, awarded automatically from what your team already does, with EXP and an instance leaderboard on top.
 {{< /hextra/hero-subtitle >}}
 
 {{< spacer >}}

@@ -221,5 +221,15 @@ func issueTemplates() []Template {
 			Curve:       StandardInfernalCurve,
 			MaxTier:     maxTier,
 		},
+		{
+			CriteriaKey: CriteriaMilestonesClosed,
+			Category:    CategoryIssues,
+			Title:       "Finish Line %s",
+			Description: "Close %d project milestones.",
+			First:       "Close your first project milestone.",
+			AvatarPath:  "assets/flag.png",
+			Curve:       StandardInfernalCurve,
+			MaxTier:     maxTier,
+		},
 	}
 }

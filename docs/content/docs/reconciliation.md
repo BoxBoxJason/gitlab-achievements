@@ -19,6 +19,7 @@ Almost everything a pass reads is activity the live path already counted, so the
 | Push, tag push | `push:<project>:<ref>:<after>` | `push_data.ref` + `push_data.commit_to` |
 | Merge request | `merge_request:<id>:<action>` | `target_id` |
 | Issue | `issue:<id>:<action>` | `target_id` |
+| Milestone closed | `milestone:<id>:closed` | `target_id` |
 | Comment | `note:<id>` | `note.id` |
 | Review comment | `note:<id>:review_comment` | `note.id`, of a `DiffNote` on a merge request |
 | Pipeline | `pipeline:<id>` | the pipeline's ID |

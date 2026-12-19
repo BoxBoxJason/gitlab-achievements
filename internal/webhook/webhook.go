@@ -45,6 +45,7 @@ var subscribedEvents = map[gitlab.EventType]bool{
 	gitlab.EventTypeWikiPage:      true,
 	gitlab.EventTypeRelease:       true,
 	gitlab.EventTypeVulnerability: true,
+	gitlab.EventTypeMilestone:     true,
 }
 
 // dispatcher is what the receiver hands normalized activity to, satisfied
@@ -62,6 +63,12 @@ type discussionSource interface {
 // releaseSource reads a release, satisfied by *gitlabclient.ReadClient.
 type releaseSource interface {
 	GetRelease(pid any, tagName string, options ...gitlab.RequestOptionFunc) (*gitlab.Release, error)
+}
+
+// eventSource lists a project's events, satisfied by
+// *gitlabclient.ReadClient.
+type eventSource interface {
+	ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVisibleEventsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ProjectEvent, error]
 }
 
 // pipelineHistory reports how a ref's previous pipeline ended, satisfied by
@@ -88,6 +95,7 @@ type Receiver struct {
 	queue       dispatcher
 	discussions discussionSource
 	releases    releaseSource
+	events      eventSource
 	pipelines   pipelineHistory
 	authors     commitAuthorship
 	secret      string
@@ -105,6 +113,12 @@ func WithDiscussions(source discussionSource) ReceiverOption {
 // WithReleases lets the receiver read a release to learn its author.
 func WithReleases(source releaseSource) ReceiverOption {
 	return func(r *Receiver) { r.releases = source }
+}
+
+// WithEvents lets the receiver read a project's events to learn who closed a
+// milestone.
+func WithEvents(source eventSource) ReceiverOption {
+	return func(r *Receiver) { r.events = source }
 }
 
 // WithPipelineHistory lets the receiver look up the pipeline before a

@@ -54,6 +54,8 @@ const (
 	KindIncidentClosed Kind = "incident_closed"
 	// KindVulnerabilityResolved is a vulnerability resolved by a user.
 	KindVulnerabilityResolved Kind = "vulnerability_resolved"
+	// KindMilestoneClosed is a project milestone closed by a user.
+	KindMilestoneClosed Kind = "milestone_closed"
 	// KindComment is a user note on an issue, merge request, commit or
 	// snippet.
 	KindComment Kind = "comment"

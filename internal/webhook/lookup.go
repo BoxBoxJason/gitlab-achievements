@@ -12,8 +12,8 @@ import (
 )
 
 // lookUp derives the activities a delivery implies but does not describe,
-// by asking the API: authored commits, resolved threads, release authors
-// and build fixes.
+// by asking the API: authored commits, resolved threads, release authors,
+// closed milestones and build fixes.
 func (r *Receiver) lookUp(ctx context.Context, parsed any, receivedAt time.Time) []activity.Event {
 	switch payload := parsed.(type) {
 	case *gitlab.PushEvent:
@@ -22,6 +22,8 @@ func (r *Receiver) lookUp(ctx context.Context, parsed any, receivedAt time.Time)
 		return r.resolvedDiscussions(ctx, payload, receivedAt)
 	case *gitlab.ReleaseEvent:
 		return r.publishedRelease(ctx, payload, receivedAt)
+	case *gitlab.MilestoneWebhookEvent:
+		return r.closedMilestone(ctx, payload)
 	case *gitlab.PipelineEvent:
 		return r.fixedPipeline(ctx, payload, receivedAt)
 	default:

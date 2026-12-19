@@ -11,9 +11,9 @@ open Proofs.Catalog.Data
 
 set_option maxRecDepth 100000
 
-/-- **CAT-1.** 32 criteria, each with its own key and a ladder of 11 tiers. -/
+/-- **CAT-1.** 33 criteria, each with its own key and a ladder of 11 tiers. -/
 theorem shape :
-    criteria.length = 32 ∧ criteria.Nodup ∧ ladders.length = 32 ∧
+    criteria.length = 33 ∧ criteria.Nodup ∧ ladders.length = 33 ∧
     ∀ l ∈ ladders, l.map Entry.tier = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] := by decide
 
 /-- **CAT-2.** Each ladder belongs to one criteria, in the criteria's order, so (criteria, tier) is unique. -/
@@ -32,7 +32,7 @@ theorem no_overflow :
     ∀ l ∈ ladders, ∀ e ∈ l, e.threshold < 2 ^ 63 := by decide
 
 set_option maxHeartbeats 2000000 in
-/-- **CAT-5.** No two of the 352 achievements share a name, as GitLab requires in a namespace. -/
+/-- **CAT-5.** No two of the 363 achievements share a name, as GitLab requires in a namespace. -/
 theorem names_unique : (ladders.flatMap fun l => l.map Entry.name).Nodup := by decide
 
 /-- **CAT-6.** The engine feeds only catalog criteria, and every criteria is fed by some activity. -/

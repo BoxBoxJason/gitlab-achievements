@@ -42,6 +42,7 @@ const (
 	CriteriaIssuesClosed            = "issues_closed"
 	CriteriaIncidentsClosed         = "incidents_closed"
 	CriteriaVulnerabilitiesResolved = "vulnerabilities_resolved"
+	CriteriaMilestonesClosed        = "milestones_closed"
 	CriteriaPipelinesRun            = "pipelines_run"
 	CriteriaPipelinesSucceeded      = "pipelines_succeeded"
 	CriteriaPipelinesFailed         = "pipelines_failed"

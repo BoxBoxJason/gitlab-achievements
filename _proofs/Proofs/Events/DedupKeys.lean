@@ -95,7 +95,7 @@ theorem vulnerability_key_injective (p q id id' : Str) (h : '/' ∉ id) (h' : '/
 /-- The first field of every key the app builds. -/
 def families : List Str :=
   ["push", "tag_push", "release", "merge_request", "discussion", "issue", "vulnerability",
-   "note", "pipeline", "job", "deployment", "emoji", "wiki_page"].map String.toList
+   "milestone", "note", "pipeline", "job", "deployment", "emoji", "wiki_page"].map String.toList
 
 /-- **KEY-10.** Families are told apart by that field, which holds no `':'`, as KEY-2 asks. -/
 theorem families_distinct : families.Nodup ∧ ∀ f ∈ families, ':' ∉ f := by decide

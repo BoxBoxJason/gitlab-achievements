@@ -50,7 +50,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | ENG-STREAK-1, 2 | Both the incremental and the full computation give the longest run. |
 | ENG-STREAK-3, 4, 5 | Long-run bisection and span counting return the true run length. |
 | ENG-TZ-1, 2 | An instant counts on the same day and hour whatever offset it was reported in. |
-| CAT-1 to 7 | 32 criteria of 11 tiers, increasing thresholds and rewards, no overflow, unique names, every criteria fed. |
+| CAT-1 to 7 | 33 criteria of 11 tiers, increasing thresholds and rewards, no overflow, unique names, every criteria fed. |
 | CAT-BADGE-1, 2 | Tier markers are distinct and fit the art. |
 | KEY-1, 2, 10 | Keys determine their fields and families never collide. |
 | KEY-7 | An activity derived from another is never taken for it. |
@@ -62,6 +62,7 @@ Not modeled: session storage and token renewal, the sealed-token binding, webhoo
 | HEAP-1, 2, 3, 4 | The max-heap keeps its order, and sifting only permutes items. |
 | HOOK-TIME-1, 2 | Actions are dated within an hour of delivery; fast merges took at most an hour. |
 | HOOK-DISC-1 | A discussion counts when fully resolved, for its last resolver. |
+| HOOK-MILE-1, 2 | A closed milestone is credited to its latest closer, and to nobody only when no close is listed. |
 | QUEUE-1, 2 | The queue loses nothing, including activity accepted while it shuts down. |
 | REC-1, 2 | A pass reaches back over the look-back and the last success; on-time passes overlap. |
 | REC-3 | A fatal failure holds the watermark. |

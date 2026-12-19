@@ -112,6 +112,7 @@ func TestV1_CoversEveryCriteria(t *testing.T) {
 		catalog.CriteriaIssuesClosed,
 		catalog.CriteriaIncidentsClosed,
 		catalog.CriteriaVulnerabilitiesResolved,
+		catalog.CriteriaMilestonesClosed,
 		catalog.CriteriaPipelinesRun,
 		catalog.CriteriaPipelinesSucceeded,
 		catalog.CriteriaPipelinesFailed,
@@ -239,8 +240,8 @@ func TestAllCriteria_EveryCriteriaHasACategoryAndATitle(t *testing.T) {
 	}
 
 	criteria := catalog.AllCriteria()
-	if len(criteria) != 32 {
-		t.Fatalf("expected 32 criteria, got %d", len(criteria))
+	if len(criteria) != 33 {
+		t.Fatalf("expected 33 criteria, got %d", len(criteria))
 	}
 
 	for _, entry := range criteria {

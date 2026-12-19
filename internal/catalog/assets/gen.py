@@ -533,6 +533,19 @@ def shield(c):
     c.outline()
 
 
+@icon
+def flag(c):
+    """Finish Line - a chequered flag."""
+    c.rect(4, 2, 3, 28, 'N')            # pole
+    c.shade('N', 'n', lambda x, y: x > 5)
+    c.disc(5.5, 2.5, 2.2, 'Y')
+    for gy in range(4):
+        for gx in range(5):
+            c.rect(8 + gx * 4, 4 + gy * 4 + (gx > 1), 4, 4, 'W' if (gx + gy) % 2 else 'K')
+    c.shade('W', 'w', lambda x, y: x > 19)
+    c.outline()
+
+
 # ------------------------------------------------------------- CI/CD
 
 @icon

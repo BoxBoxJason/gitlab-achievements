@@ -12,6 +12,7 @@ import Proofs.Events.MaxHeap
 import Proofs.Events.NewestCommits
 import Proofs.Webhook.Timestamps
 import Proofs.Webhook.Discussions
+import Proofs.Webhook.Milestones
 import Proofs.Webhook.Queue
 import Proofs.Sync.Reconcile
 import Proofs.Sync.Backfill
