@@ -52,6 +52,8 @@ const (
 	// KindIncidentClosed is a closed issue of type incident. It accompanies a
 	// KindIssueClosed event.
 	KindIncidentClosed Kind = "incident_closed"
+	// KindVulnerabilityResolved is a vulnerability resolved by a user.
+	KindVulnerabilityResolved Kind = "vulnerability_resolved"
 	// KindComment is a user note on an issue, merge request, commit or
 	// snippet.
 	KindComment Kind = "comment"

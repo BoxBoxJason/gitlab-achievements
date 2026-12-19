@@ -24,6 +24,7 @@ var kindCriteria = map[activity.Kind][]string{
 	activity.KindIssueOpened:            {catalog.CriteriaIssuesOpened},
 	activity.KindIssueClosed:            {catalog.CriteriaIssuesClosed},
 	activity.KindIncidentClosed:         {catalog.CriteriaIncidentsClosed},
+	activity.KindVulnerabilityResolved:  {catalog.CriteriaVulnerabilitiesResolved},
 	activity.KindComment:                {catalog.CriteriaComments},
 	activity.KindReviewComment:          {catalog.CriteriaReviewComments},
 	activity.KindDiscussionResolved:     {catalog.CriteriaDiscussionsResolved},

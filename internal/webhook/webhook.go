@@ -44,6 +44,7 @@ var subscribedEvents = map[gitlab.EventType]bool{
 	gitlab.EventTypeEmoji:         true,
 	gitlab.EventTypeWikiPage:      true,
 	gitlab.EventTypeRelease:       true,
+	gitlab.EventTypeVulnerability: true,
 }
 
 // dispatcher is what the receiver hands normalized activity to, satisfied

@@ -9,6 +9,20 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 )
 
+// normalizeCI handles the pipeline, job and deployment event types.
+func normalizeCI(event any, receivedAt time.Time) []activity.Event {
+	switch payload := event.(type) {
+	case *gitlab.PipelineEvent:
+		return normalizePipeline(payload, receivedAt)
+	case *gitlab.JobEvent:
+		return normalizeJob(payload, receivedAt)
+	case *gitlab.DeploymentEvent:
+		return normalizeDeployment(payload, receivedAt)
+	}
+
+	return nil
+}
+
 // normalizePipeline derives the activities a pipeline represents: the run,
 // plus its outcome when it succeeded or failed. The run is keyed on the
 // pipeline ID, matching the backfill, and each outcome is keyed separately,

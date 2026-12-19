@@ -1,10 +1,10 @@
 ---
 title: Achievements and EXP
-description: "The full GitLab Achievements catalog: 31 criteria with eleven tiers each, 341 badges, how EXP is computed and how tiers are awarded and revoked."
+description: "The full GitLab Achievements catalog: 32 criteria with eleven tiers each, 352 badges, how EXP is computed and how tiers are awarded and revoked."
 weight: 90
 ---
 
-The catalog is 31 criteria, eleven tiers each, 341 GitLab achievements in total. It is generated from templates in `internal/catalog` rather than written out by hand, so adding a criteria is one template and nothing else.
+The catalog is 32 criteria, eleven tiers each, 352 GitLab achievements in total. It is generated from templates in `internal/catalog` rather than written out by hand, so adding a criteria is one template and nothing else.
 
 ## The catalog
 
@@ -12,7 +12,7 @@ The catalog is 31 criteria, eleven tiers each, 341 GitLab achievements in total.
 | --- | --- |
 | **Git** | commits, pushes, branches created, tags created, releases published |
 | **Merge requests & review** | opened, merged, landed (your own merged, by whoever merged it), merged within an hour of opening, approved, closed without merging, comments left, comments on lines of a merge request diff, review discussions resolved |
-| **Issues** | opened, closed, incidents closed |
+| **Issues** | opened, closed, incidents closed, vulnerabilities resolved |
 | **CI/CD** | pipelines run, passed, failed, passed after the last one failed, jobs run, deployments, deployments succeeded |
 | **Collaboration** | emoji reactions given, wiki pages created, projects contributed to |
 | **Engagement** | days active, longest activity streak, night owl days, early bird days |
@@ -30,7 +30,7 @@ GitLab only names a tier in the tooltip, so each tier's avatar carries a marker 
 
 So Committer VIII is gold with two pips. The marker is drawn over the art when the avatar is uploaded (`internal/catalog/badge.go`), so a new criteria still ships with one image. A numeral was tried first and blurs into nothing at the 48 pixels GitLab draws an avatar at. The frontend colours its tier rows with the same bands.
 
-Each upload is recorded under a digest of the exact image sent, so redrawing an icon or restyling the marker re-uploads the affected avatars on the next pass, with no manual step. Upgrading from a release without tier markers re-uploads all 341 that way.
+Each upload is recorded under a digest of the exact image sent, so redrawing an icon or restyling the marker re-uploads the affected avatars on the next pass, with no manual step. Upgrading from a release without tier markers re-uploads all 352 that way.
 
 ## Thresholds
 
@@ -45,7 +45,7 @@ Four difficulty curves, all built from powers of 2, 5 and 10 so tiers land on nu
 
 The top tiers are out of reach on most instances, and that is the point. They exist so the one person who has been committing to the same GitLab since 2015 still has something left to earn.
 
-The catalog is compiled in rather than configurable per deployment. Thresholds are only half the contract: the other half is 341 achievement objects that already exist on your instance with awards pointing at them, so a configurable catalog is really a question about renaming and deleting live GitLab records. Worth its own issue, not v1's.
+The catalog is compiled in rather than configurable per deployment. Thresholds are only half the contract: the other half is 352 achievement objects that already exist on your instance with awards pointing at them, so a configurable catalog is really a question about renaming and deleting live GitLab records. Worth its own issue, not v1's.
 
 ## EXP
 
@@ -69,7 +69,7 @@ Every start, and again on the hourly sweep, the app lists the achievements in yo
 | The recorded achievement is gone entirely | It is created again, under a new ID. |
 | It is there, but its name, description or avatar has drifted | The catalog's version is pushed back over it. |
 
-Adoption is what makes the app survive losing its database. Which GitLab achievement belongs to which catalog entry lives in that database and nowhere else — a GitLab achievement carries no field this app could stamp its own identity into — so a store rebuilt from scratch, or restored from a backup older than the achievements it describes, would otherwise try to create all 341 again and be refused: **an achievement's name is unique within a namespace**. Matching by name instead turns that from a wedged startup into a no-op.
+Adoption is what makes the app survive losing its database. Which GitLab achievement belongs to which catalog entry lives in that database and nowhere else — a GitLab achievement carries no field this app could stamp its own identity into — so a store rebuilt from scratch, or restored from a backup older than the achievements it describes, would otherwise try to create all 352 again and be refused: **an achievement's name is unique within a namespace**. Matching by name instead turns that from a wedged startup into a no-op.
 
 It also keeps the badges. Deleting an achievement deletes every award of it, so an achievement recreated rather than adopted takes everyone's earned badge down with the original. Adoption never touches an award.
 
@@ -107,11 +107,13 @@ The live path asks GitLab how the previous pipeline ended each time one passes, 
 
 ## What is missing, and why
 
-**Six criteria advance from live webhook deliveries only.** The Events API the backfill reads reports pushes, merge requests, issues, notes and wiki pages, but not deployments, jobs, emoji, resolved discussions or fast merges, nor whether a closed issue was an incident. Those start at zero on a freshly bootstrapped instance however long it has existed.
+**Seven criteria advance from live webhook deliveries only.** The Events API the backfill reads reports pushes, merge requests, issues, notes and wiki pages, but not deployments, jobs, emoji, resolved discussions or fast merges, nor whether a closed issue was an incident. Vulnerabilities do not appear in it at all. Those start at zero on a freshly bootstrapped instance however long it has existed.
 
 **A resolved discussion can arrive late.** GitLab 19.5 sends no webhook for resolving a thread while others on the merge request stay open, so the app reads the merge request's discussions when its last thread is resolved and when it is merged or closed. A resolution is counted at the latest then, dated by when it happened.
 
 **Anything that needs to watch an editor is gone.** Tabs, extensions, themes, debugger sessions, terminal tasks, time spent: the VS Code extension has all of them and a server has no equivalent for any of them.
+
+**Resolving vulnerabilities needs Ultimate.** GitLab only tracks vulnerabilities there, so nobody earns `Bug Hunter` on the other tiers. A vulnerability counts once, for whoever resolved it first. The ones GitLab resolves itself count for nobody.
 
 **Files and lines are reported but not counted.** A push hook lists the files each commit added, modified and removed, for up to 20 commits, and since GitLab 19.6 the merge hook of Enterprise Edition carries the merge request's line counts. Nothing the backfill reads has either.
 
@@ -121,7 +123,6 @@ The live path asks GitLab how the previous pipeline ended each time one passes, 
 
 | Event | Why |
 | --- | --- |
-| Vulnerability | Names who confirmed, dismissed or resolved it, by user ID. No criteria reads it yet. |
 | Milestone | Names nobody. The Events API names who closed a project milestone. No criteria reads it yet. |
 | Member | Names the member, not whoever added them. |
 | Feature flag | Names a user but carries no identifier for the change, so a second toggle of one flag cannot be told apart from a redelivery of the first. |

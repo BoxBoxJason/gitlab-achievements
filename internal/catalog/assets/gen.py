@@ -519,6 +519,20 @@ def siren(c):
     c.outline()
 
 
+@icon
+def shield(c):
+    """Bug Hunter - a shield, the vulnerability dealt with."""
+    c.rect(4, 4, 24, 12, 'B')
+    c.tri(4, 15, 28, 15, 16, 31, 'B')
+    c.disc(10, 16, 6, 'B')
+    c.disc(22, 16, 6, 'B')
+    c.rect(14, 2, 4, 3, 'B')
+    c.shade('B', 'b', lambda x, y: x > 15)
+    c.line(10, 15, 14, 19, 'W', 3)
+    c.line(14, 19, 22, 10, 'W', 3)
+    c.outline()
+
+
 # ------------------------------------------------------------- CI/CD
 
 @icon

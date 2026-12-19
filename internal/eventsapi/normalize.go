@@ -17,9 +17,9 @@
 //	release ....... release:<project>:<tag>            (releases API)
 //	wiki page ..... wiki_page:<project path>:<slug>    (wiki_page.slug)
 //
-// Jobs, deployments, emoji reactions, resolved discussions, fast merges and
-// closed incidents are not reported by these APIs and are only produced by
-// the webhook path.
+// Jobs, deployments, emoji reactions, resolved discussions, fast merges,
+// closed incidents and resolved vulnerabilities are not reported by these APIs
+// and are only produced by the webhook path.
 package eventsapi
 
 import (

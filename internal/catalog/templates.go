@@ -211,5 +211,15 @@ func issueTemplates() []Template {
 			Curve:       StandardInfernalCurve,
 			MaxTier:     maxTier,
 		},
+		{
+			CriteriaKey: CriteriaVulnerabilitiesResolved,
+			Category:    CategoryIssues,
+			Title:       "Bug Hunter %s",
+			Description: "Resolve %d vulnerabilities.",
+			First:       "Resolve your first vulnerability.",
+			AvatarPath:  "assets/shield.png",
+			Curve:       StandardInfernalCurve,
+			MaxTier:     maxTier,
+		},
 	}
 }

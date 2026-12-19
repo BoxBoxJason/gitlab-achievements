@@ -65,19 +65,15 @@ func normalize(event any, receivedAt time.Time) []activity.Event {
 		return normalizeMergeRequest(payload, receivedAt)
 	case *gitlab.IssueEvent:
 		return normalizeIssue(payload, receivedAt)
-	case *gitlab.PipelineEvent:
-		return normalizePipeline(payload, receivedAt)
-	case *gitlab.JobEvent:
-		return normalizeJob(payload, receivedAt)
-	case *gitlab.DeploymentEvent:
-		return normalizeDeployment(payload, receivedAt)
 	case *gitlab.EmojiEvent:
 		return normalizeEmoji(payload, receivedAt)
 	case *gitlab.WikiPageEvent:
 		return normalizeWikiPage(payload, receivedAt)
+	case *gitlab.VulnerabilityEvent:
+		return normalizeVulnerability(payload, receivedAt)
 	}
 
-	return normalizeComment(event, receivedAt)
+	return append(normalizeCI(event, receivedAt), normalizeComment(event, receivedAt)...)
 }
 
 // normalizeComment handles the four comment event types.

@@ -69,6 +69,37 @@ theorem family_disjoint {f g b d : Str} (hf : ':' ∉ f) (hg : ':' ∉ g) (h : f
     f ++ ':' :: b ≠ g ++ ':' :: d :=
   fun e => h (split_first hf hg e).1
 
+/-- The last `'/'`-separated segment of a URL, as `vulnerabilityID` reads it. -/
+def lastSegment (url : Str) : Str := (url.reverse.takeWhile (· ≠ '/')).reverse
+
+/--
+**KEY-8.** The ID read from a vulnerability's URL is the one GitLab wrote
+there, whatever the path before it: renaming the project changes no key.
+-/
+theorem vulnerability_id_of_url (path id : Str) (h : '/' ∉ id) :
+    lastSegment (path ++ '/' :: id) = id := by
+  have all : ∀ c ∈ id.reverse, (decide (c ≠ '/')) = true := by
+    intro c hc
+    have : c ∈ id := by simpa using hc
+    exact decide_eq_true fun e => h (e ▸ this)
+  unfold lastSegment
+  rw [List.reverse_append, List.reverse_cons, List.append_assoc,
+    List.takeWhile_append_of_pos all]
+  simp
+
+/-- **KEY-9.** So two vulnerabilities share a key only when they are the same one. -/
+theorem vulnerability_key_injective (p q id id' : Str) (h : '/' ∉ id) (h' : '/' ∉ id')
+    (e : lastSegment (p ++ '/' :: id) = lastSegment (q ++ '/' :: id')) : id = id' := by
+  rwa [vulnerability_id_of_url p id h, vulnerability_id_of_url q id' h'] at e
+
+/-- The first field of every key the app builds. -/
+def families : List Str :=
+  ["push", "tag_push", "release", "merge_request", "discussion", "issue", "vulnerability",
+   "note", "pipeline", "job", "deployment", "emoji", "wiki_page"].map String.toList
+
+/-- **KEY-10.** Families are told apart by that field, which holds no `':'`, as KEY-2 asks. -/
+theorem families_distinct : families.Nodup ∧ ∀ f ∈ families, ':' ∉ f := by decide
+
 def branchPrefix : Str := "refs/heads/".toList
 
 /-- `pushDedupKey`'s ref, from the short name `push_data` carries. -/

@@ -20,9 +20,9 @@ var avatarAssets embed.FS
 // Criteria keys identify the progress counters achievements are earned
 // from.
 //
-// Deployments, jobs, emoji reactions, discussion resolutions, fast merges and
-// closed incidents are only reported by webhooks, not by the Events API the
-// backfill reads.
+// Deployments, jobs, emoji reactions, discussion resolutions, fast merges,
+// closed incidents and resolved vulnerabilities are only reported by webhooks,
+// not by the Events API the backfill reads.
 const (
 	CriteriaCommits                 = "commits"
 	CriteriaPushes                  = "pushes"
@@ -41,6 +41,7 @@ const (
 	CriteriaIssuesOpened            = "issues_opened"
 	CriteriaIssuesClosed            = "issues_closed"
 	CriteriaIncidentsClosed         = "incidents_closed"
+	CriteriaVulnerabilitiesResolved = "vulnerabilities_resolved"
 	CriteriaPipelinesRun            = "pipelines_run"
 	CriteriaPipelinesSucceeded      = "pipelines_succeeded"
 	CriteriaPipelinesFailed         = "pipelines_failed"
