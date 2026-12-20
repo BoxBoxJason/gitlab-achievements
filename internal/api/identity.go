@@ -174,7 +174,7 @@ func (v *cachingVerifier) store(key [sha256.Size]byte, entry *cachedIdentity) {
 // evict drops expired entries from the front of order, then the oldest
 // live ones while the cache is full.
 //
-// Proof: CACHE-1 in _proofs/Proofs/Api/IdentityCache.lean.
+// Proof: CACHE-1 in _proofs/checks/api/identity-cache/README.md.
 func (v *cachingVerifier) evict(now time.Time) {
 	for len(v.order) > 0 {
 		oldest := v.order[0]

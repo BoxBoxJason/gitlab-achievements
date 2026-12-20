@@ -65,7 +65,7 @@ The schema is created and migrated at startup, so an empty database is all you h
 
 ## Invariants
 
-Implicit invariants behind this design are stated and proven in Lean 4. See the [invariant index](https://github.com/BoxBoxJason/gitlab-achievements/tree/main/_proofs).
+Implicit invariants behind this design are stated and proven, in Lean 4 or on paper, and checked against the code in Go. See the [invariant index](https://github.com/BoxBoxJason/gitlab-achievements/tree/main/_proofs).
 
 ## Run one of them
 

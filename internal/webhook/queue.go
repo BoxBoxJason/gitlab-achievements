@@ -157,7 +157,7 @@ func (q *Queue) Enqueue(ctx context.Context, events []activity.Event) error {
 // Shutdown stops accepting new activities and waits for the queued ones to
 // be evaluated, until ctx expires. The workers' context is then cancelled.
 //
-// Proof: QUEUE-2 in _proofs/Proofs/Webhook/Queue.lean.
+// Proof: QUEUE-2 in _proofs/checks/webhook/queue/README.md.
 func (q *Queue) Shutdown(ctx context.Context) error {
 	q.closeOnce.Do(func() {
 		close(q.done)
