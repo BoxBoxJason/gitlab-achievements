@@ -53,7 +53,7 @@ func (f *oauthFlow) returnTo(raw string) (string, error) {
 	}
 
 	if parsed.Scheme == "" && parsed.Host == "" && strings.HasPrefix(raw, "/") {
-		return parsed.String(), nil
+		return pathOnThisApp(parsed)
 	}
 
 	target, ok := origin.Of(raw)
@@ -62,4 +62,15 @@ func (f *oauthFlow) returnTo(raw string) (string, error) {
 	}
 
 	return parsed.String(), nil
+}
+
+// pathOnThisApp returns the path parsed as String writes it back, refusing
+// it when that starts with "//", which a browser reads as another host.
+func pathOnThisApp(parsed *url.URL) (string, error) {
+	path := parsed.String()
+	if strings.HasPrefix(path, "//") {
+		return "", errReturnTo
+	}
+
+	return path, nil
 }

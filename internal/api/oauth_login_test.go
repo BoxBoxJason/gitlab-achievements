@@ -124,6 +124,7 @@ func TestLogin_RefusesDestinationsThatWouldBeAnOpenRedirect(t *testing.T) {
 		"https://evil.example.com/",
 		"//evil.example.com/path",
 		"/\\evil.example.com",
+		"/%2fevil.example.com/x y",
 		"javascript:alert(1)",
 		"https://rankings.example.com.evil.example/",
 		"https://user@rankings.example.com/",
