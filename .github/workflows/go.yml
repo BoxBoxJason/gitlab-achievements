@@ -102,6 +102,45 @@ jobs:
       - name: Run Test (Makefile)
         run: make test
 
+  proofs-go:
+    name: Proof checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: true
+
+      - name: Run the Go checks of the proofs (Makefile)
+        run: make proofs/go
+
+  proofs-lean:
+    name: Lean proofs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # gen regenerates the catalog data from the Go code.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: true
+
+      # Installs elan and the toolchain _proofs/lean-toolchain pins; check.sh builds.
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          lake-package-directory: _proofs
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+
+      - name: Build the Lean proofs and check their links (Makefile)
+        run: make proofs/lean
+
   docs:
     name: CLI reference
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
