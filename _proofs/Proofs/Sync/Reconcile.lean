@@ -1,8 +1,8 @@
 /-!
 # Reconciliation window and watermark
 
-Models `window`, `markCompleted`, `walkProject` and `walkProjectEvents`
-(`internal/reconcile`). Instants are seconds.
+Models `window`, `markCompleted` and `walkProject` (`internal/reconcile`), and
+`Walk.Events` (`internal/eventsapi/walk.go`). Instants are seconds.
 -/
 namespace Proofs.Sync.Reconcile
 

@@ -10,13 +10,14 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
 // runner carries the state one Run shares between its project walks. mu
 // guards everything but read, processor, conn and opts.
 type runner struct {
-	read      historyReader
+	read      eventsapi.Reader
 	processor activity.Processor
 	conn      *gorm.DB
 	// pending holds the projects being walked.
@@ -33,7 +34,7 @@ type runner struct {
 }
 
 // newRunner builds the runner of a walk resuming from saved.
-func newRunner(read historyReader, conn *gorm.DB, processor activity.Processor, opts *Options, saved *progress) *runner {
+func newRunner(read eventsapi.Reader, conn *gorm.DB, processor activity.Processor, opts *Options, saved *progress) *runner {
 	resumed := *saved
 	if resumed.InFlight == nil {
 		resumed.InFlight = map[int64]projectCursor{}
@@ -56,8 +57,8 @@ func newRunner(read historyReader, conn *gorm.DB, processor activity.Processor, 
 func (r *runner) walkProjects(ctx context.Context) error {
 	opt := &gitlab.ListProjectsOptions{
 		ListOptions: gitlab.ListOptions{
-			Pagination: keysetPagination,
-			PerPage:    pageSize,
+			Pagination: eventsapi.KeysetPagination,
+			PerPage:    eventsapi.PageSize,
 			OrderBy:    "id",
 			Sort:       "asc",
 		},

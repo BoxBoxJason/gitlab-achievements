@@ -103,6 +103,14 @@ func (c *projectCursor) eventsFloor(since time.Time) time.Time {
 	return since
 }
 
+// advanceEvents moves the events cursor forward to the date of occurredAt.
+// It never moves backwards.
+func (c *projectCursor) advanceEvents(occurredAt time.Time) {
+	if !occurredAt.IsZero() {
+		c.EventsCursor = max(c.EventsCursor, occurredAt.Format(cursorDateLayout))
+	}
+}
+
 // CompletedAt reports when the instance's history was last walked end to
 // end, and whether it ever was.
 func CompletedAt(conn *gorm.DB) (time.Time, bool, error) {

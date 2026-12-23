@@ -14,7 +14,6 @@ package reconcile
 import (
 	"context"
 	"fmt"
-	"iter"
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -24,24 +23,6 @@ import (
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
-
-const (
-	// pageSize is how many records each API page carries; GitLab caps
-	// per_page at 100.
-	pageSize = 100
-	// keysetPagination requests keyset pagination where supported.
-	keysetPagination = "keyset"
-)
-
-// activityReader is the subset of gitlabclient.ReadClient a pass needs.
-type activityReader interface {
-	ListProjects(opt *gitlab.ListProjectsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Project, error]
-	ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVisibleEventsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ProjectEvent, error]
-	ListProjectPipelinesWithUser(fullPath string, projectID int64, filter *gitlabclient.PipelineFilter, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error]
-	ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.BasicMergeRequest, error]
-	ListReleases(pid any, opt *gitlab.ListReleasesOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Release, error]
-	LastPipelineOutcomes(pid any, ref string, beforeIDs []int64, options ...gitlab.RequestOptionFunc) (map[int64]gitlab.BuildStateValue, error)
-}
 
 // Options tunes a reconciliation pass.
 type Options struct {
@@ -87,7 +68,7 @@ type Report struct {
 // last successful pass. The watermark only advances when the pass succeeds.
 // A project phase that cannot be read is retried by later passes from where
 // it left off.
-func Run(ctx context.Context, read activityReader, conn *gorm.DB, processor activity.Processor, opts Options) (*Report, error) {
+func Run(ctx context.Context, read eventsapi.Reader, conn *gorm.DB, processor activity.Processor, opts Options) (*Report, error) {
 	startedAt := opts.now()
 
 	since, gap, err := window(conn, startedAt, opts.Lookback)
@@ -127,7 +108,7 @@ func Run(ctx context.Context, read activityReader, conn *gorm.DB, processor acti
 
 // runner carries the state one Run threads through the pass.
 type runner struct {
-	read      activityReader
+	read      eventsapi.Reader
 	processor activity.Processor
 	commits   eventsapi.CommitAuthorship
 	actors    eventsapi.ActorFilter
@@ -148,8 +129,8 @@ type runner struct {
 func (r *runner) walkProjects(ctx context.Context) error {
 	opt := &gitlab.ListProjectsOptions{
 		ListOptions: gitlab.ListOptions{
-			Pagination: keysetPagination,
-			PerPage:    pageSize,
+			Pagination: eventsapi.KeysetPagination,
+			PerPage:    eventsapi.PageSize,
 			OrderBy:    "id",
 			Sort:       "asc",
 		},

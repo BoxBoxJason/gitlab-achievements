@@ -13,22 +13,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"iter"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
-	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
 const (
-	// pageSize is how many records each API page carries.
-	pageSize = 100
-	// keysetPagination requests keyset pagination where supported.
-	keysetPagination = "keyset"
 	// progressFlushRecords is how many records may be processed between two
 	// cursor writes.
 	progressFlushRecords = 200
@@ -39,16 +32,6 @@ const (
 	// before each further one.
 	processRetryDelay = 50 * time.Millisecond
 )
-
-// historyReader is the subset of gitlabclient.ReadClient the walk needs.
-type historyReader interface {
-	ListProjects(opt *gitlab.ListProjectsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Project, error]
-	ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVisibleEventsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ProjectEvent, error]
-	ListProjectPipelinesWithUser(fullPath string, projectID int64, filter *gitlabclient.PipelineFilter, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Pipeline, error]
-	ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.BasicMergeRequest, error]
-	ListReleases(pid any, opt *gitlab.ListReleasesOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Release, error]
-	LastPipelineOutcomes(pid any, ref string, beforeIDs []int64, options ...gitlab.RequestOptionFunc) (map[int64]gitlab.BuildStateValue, error)
-}
 
 // Options tunes a backfill run.
 type Options struct {
@@ -101,7 +84,7 @@ type Report struct {
 // Run walks the instance's history and feeds it to processor. It is a no-op
 // when a previous run completed, unless Options.Force is set. An
 // interrupted run returns its error with the cursor persisted.
-func Run(ctx context.Context, read historyReader, conn *gorm.DB, processor activity.Processor, opts *Options) (*Report, error) {
+func Run(ctx context.Context, read eventsapi.Reader, conn *gorm.DB, processor activity.Processor, opts *Options) (*Report, error) {
 	completedAt, alreadyDone, err := CompletedAt(conn)
 	if err != nil {
 		return nil, err
@@ -138,16 +121,6 @@ func Run(ctx context.Context, read historyReader, conn *gorm.DB, processor activ
 	run.report.CompletedAt = finishedAt
 
 	return &run.report, nil
-}
-
-// afterCeiling reports whether an activity happened at or after
-// Options.Until. A zero timestamp is below the ceiling.
-func (r *runner) afterCeiling(occurredAt time.Time) bool {
-	if r.opts.Until.IsZero() || occurredAt.IsZero() {
-		return false
-	}
-
-	return !occurredAt.Before(r.opts.Until)
 }
 
 // process hands normalized activity to the processor, retrying a failed

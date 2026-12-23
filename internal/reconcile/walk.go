@@ -10,53 +10,59 @@ import (
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
+	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
-// walkProjectEvents re-reads a project's events over the window. The
-// day-granular after filter is set a day early, and dated events before
-// the window are skipped.
+// phases lists what a project's activity is read in, in the order it is read.
 //
-// Proof: REC-5, REC-6 in _proofs/Proofs/Sync/Reconcile.lean.
-func (r *runner) walkProjectEvents(ctx context.Context, projectID int64, since time.Time) error {
-	after := gitlab.ISOTime(since.UTC().AddDate(0, 0, -1))
+//nolint:gochecknoglobals // a package-level lookup table, read-only after init
+var phases = []string{phaseEvents, phasePipelines, phaseMergeRequests, phaseReleases}
 
-	opt := &gitlab.ListProjectVisibleEventsOptions{
-		ListOptions: gitlab.ListOptions{
-			Pagination: keysetPagination,
-			PerPage:    pageSize,
-			Sort:       "asc",
-		},
-		After: &after,
+// The names of the phases, which unread records are keyed on.
+const (
+	phaseEvents        = "events"
+	phasePipelines     = "pipelines"
+	phaseMergeRequests = "merge_requests"
+	phaseReleases      = "releases"
+)
+
+// walkPhase re-reads one phase of a project's activity since the given time.
+func (r *runner) walkPhase(ctx context.Context, key unreadKey, since time.Time) error {
+	counted := &r.report.Events
+	walk := &eventsapi.Walk{
+		Read:        r.read,
+		Commits:     r.commits,
+		Actors:      r.actors,
+		Path:        r.projectPath,
+		ProjectID:   key.projectID,
+		Since:       since,
+		EventsFrom:  since,
+		NewestFirst: true,
+	}
+	walk.Handle = func(ctx context.Context, _ time.Time, activities []activity.Event) error {
+		err := r.process(ctx, activities)
+		if err == nil {
+			*counted++
+		}
+
+		return err
 	}
 
-	for event, err := range r.read.ListProjectVisibleEvents(projectID, opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list events for project %d: %w", projectID, err)
-		}
+	read := walk.Events
 
-		occurredAt := eventsapi.ParseEventTime(event.CreatedAt)
-		if !occurredAt.IsZero() && occurredAt.Before(since) {
-			continue
-		}
-
-		commits, commitsErr := eventsapi.IncludedAuthoredCommits(ctx, r.commits, r.actors, event)
-		if commitsErr != nil {
-			return fmt.Errorf("project %d: failed to credit the commits of event %d: %w", projectID, event.ID, commitsErr)
-		}
-
-		activities := append(eventsapi.NormalizeProjectEvent(event), eventsapi.NormalizeWikiPageEvent(event, r.projectPath)...)
-
-		processErr := r.process(ctx, append(activities, commits...))
-		if processErr != nil {
-			return processErr
-		}
-
-		r.report.Events++
+	switch key.phase {
+	case phasePipelines:
+		return r.walkProjectPipelines(ctx, key.projectID, since)
+	case phaseMergeRequests:
+		read, counted = walk.MergeRequests, &r.report.MergeRequests
+	case phaseReleases:
+		read, counted = walk.Releases, &r.report.Releases
+	default:
 	}
 
-	return nil
+	return read(ctx)
 }
 
 // walkProjectPipelines re-reads a project's pipelines updated in the
@@ -92,64 +98,6 @@ func (r *runner) walkProjectPipelines(ctx context.Context, projectID int64, sinc
 	}
 
 	return r.processPipelineFixes(ctx, projectID, passed)
-}
-
-// walkProjectMergeRequests re-reads the merge requests merged in the
-// window, to credit their authors.
-func (r *runner) walkProjectMergeRequests(ctx context.Context, projectID int64, since time.Time) error {
-	opt := &gitlab.ListProjectMergeRequestsOptions{
-		ListOptions:  gitlab.ListOptions{PerPage: pageSize},
-		State:        new("merged"),
-		UpdatedAfter: &since,
-	}
-
-	for merged, err := range r.read.ListProjectMergeRequests(projectID, opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list merge requests for project %d: %w", projectID, err)
-		}
-
-		if merged.MergedAt == nil || merged.MergedAt.Before(since) {
-			continue
-		}
-
-		processErr := r.process(ctx, eventsapi.NormalizeMergedMergeRequest(merged))
-		if processErr != nil {
-			return processErr
-		}
-
-		r.report.MergeRequests++
-	}
-
-	return nil
-}
-
-// walkProjectReleases re-reads the releases created in the window, listing
-// them newest first until one predates the window.
-func (r *runner) walkProjectReleases(ctx context.Context, projectID int64, since time.Time) error {
-	opt := &gitlab.ListReleasesOptions{
-		ListOptions: gitlab.ListOptions{PerPage: pageSize},
-		OrderBy:     new("created_at"),
-		Sort:        new("desc"),
-	}
-
-	for release, err := range r.read.ListReleases(projectID, opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list releases for project %d: %w", projectID, err)
-		}
-
-		if release.CreatedAt != nil && release.CreatedAt.Before(since) {
-			break
-		}
-
-		processErr := r.process(ctx, eventsapi.NormalizeRelease(projectID, release))
-		if processErr != nil {
-			return processErr
-		}
-
-		r.report.Releases++
-	}
-
-	return nil
 }
 
 // processPipelineFixes counts each passing pipeline, in the order given,

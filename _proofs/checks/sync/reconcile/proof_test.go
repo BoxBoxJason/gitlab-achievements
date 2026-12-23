@@ -18,7 +18,7 @@ func reconcileRandomTime(random *rand.Rand) time.Time {
 }
 
 // TestProofReconcileWindow checks REC-1 and REC-2 on window, and REC-5 and
-// REC-6 on the after filter of walkProjectEvents, over random instants,
+// REC-6 on the after filter of Walk.Events, over random instants,
 // look-backs, watermarks and time zones.
 func TestProofReconcileWindow(t *testing.T) {
 	t.Parallel()

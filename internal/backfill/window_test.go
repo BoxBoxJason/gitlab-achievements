@@ -10,6 +10,7 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
+	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 )
 
 func TestRun_SkipsAPipelineWithoutATriggeringUser(t *testing.T) {
@@ -75,7 +76,7 @@ func TestRun_RequestsKeysetPaginatedProjectsInIDOrder(t *testing.T) {
 
 	opt := read.projectsOpt.ListOptions
 
-	if opt.Pagination != keysetPagination || opt.OrderBy != "id" || opt.Sort != "asc" {
+	if opt.Pagination != eventsapi.KeysetPagination || opt.OrderBy != "id" || opt.Sort != "asc" {
 		t.Errorf("expected keyset pagination in ascending ID order, which is what makes the cursor resumable, got %+v", opt)
 	}
 }

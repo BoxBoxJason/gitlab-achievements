@@ -234,7 +234,7 @@ func oneProjectInstance() *fakeReader {
 	}
 }
 
-func runPass(t *testing.T, read activityReader, conn *gorm.DB, processor activity.Processor) (*Report, error) {
+func runPass(t *testing.T, read eventsapi.Reader, conn *gorm.DB, processor activity.Processor) (*Report, error) {
 	t.Helper()
 
 	return Run(t.Context(), read, conn, processor, Options{

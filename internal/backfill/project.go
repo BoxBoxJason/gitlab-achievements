@@ -3,10 +3,12 @@ package backfill
 import (
 	"context"
 	"slices"
+	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 
+	"github.com/boxboxjason/gitlab-achievements/internal/activity"
 	"github.com/boxboxjason/gitlab-achievements/internal/eventsapi"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
@@ -14,40 +16,47 @@ import (
 // projectWalk is the walk of one project's history. Only its own goroutine
 // touches it.
 type projectWalk struct {
-	owner *runner
-	// commits credits pushers with their commits, scoped to the project.
-	commits eventsapi.CommitAuthorship
-	// path is the project's path, which wiki page keys use.
-	path   string
+	owner   *runner
+	history *eventsapi.Walk
+	// count counts one record of the phase being walked.
+	count  func(*Report)
 	cursor projectCursor
 	id     int64
 }
 
 // newProjectWalk prepares the walk of project from cursor.
 func (r *runner) newProjectWalk(project *gitlab.Project, cursor projectCursor) *projectWalk {
-	return &projectWalk{
-		owner:   r,
-		commits: eventsapi.ForProject(r.opts.Commits, project.ID),
-		path:    project.PathWithNamespace,
-		cursor:  cursor,
-		id:      project.ID,
+	walk := &projectWalk{owner: r, cursor: cursor, id: project.ID}
+	walk.history = &eventsapi.Walk{
+		Read:       r.read,
+		Commits:    eventsapi.ForProject(r.opts.Commits, project.ID),
+		Actors:     r.opts.Actors,
+		Path:       project.PathWithNamespace,
+		ProjectID:  project.ID,
+		Since:      r.opts.Since,
+		Until:      r.opts.Until,
+		EventsFrom: cursor.eventsFloor(r.opts.Since),
+		Handle:     walk.handle,
 	}
+
+	return walk
 }
 
 // projectPhase is one of the pulls a project's history is read in.
 type projectPhase struct {
-	walk func(ctx context.Context) error
-	name phase
+	walk  func(ctx context.Context) error
+	count func(*Report)
+	name  phase
 }
 
 // phases lists the pulls in the order they run. New phases go at the end,
 // to keep saved cursors valid.
 func (w *projectWalk) phases() []projectPhase {
 	return []projectPhase{
-		{name: phaseEvents, walk: w.walkEvents},
-		{name: phasePipelines, walk: w.walkPipelines},
-		{name: phaseMergeRequests, walk: w.walkMergeRequests},
-		{name: phaseReleases, walk: w.walkReleases},
+		{name: phaseEvents, walk: w.history.Events, count: func(r *Report) { r.Events++ }},
+		{name: phasePipelines, walk: w.walkPipelines, count: func(r *Report) { r.Pipelines++ }},
+		{name: phaseMergeRequests, walk: w.history.MergeRequests, count: func(r *Report) { r.MergeRequests++ }},
+		{name: phaseReleases, walk: w.history.Releases, count: func(r *Report) { r.Releases++ }},
 	}
 }
 
@@ -67,6 +76,8 @@ func (w *projectWalk) run(ctx context.Context) error {
 				return err
 			}
 		}
+
+		w.count = current.count
 
 		err := current.walk(ctx)
 		if err != nil {
@@ -93,7 +104,23 @@ func (w *projectWalk) handleError(phaseName string, err error) error {
 	return w.owner.finish(w.id, countSkipped)
 }
 
-// counted records one more record processed, with the project's cursor.
-func (w *projectWalk) counted(count func(*Report)) error {
-	return w.owner.checkpoint(w.id, w.cursor, count)
+// handle replays one record of the shared walk, moving the date cursor
+// along with the events.
+func (w *projectWalk) handle(ctx context.Context, occurredAt time.Time, activities []activity.Event) error {
+	if w.cursor.Phase == phaseEvents {
+		w.cursor.advanceEvents(occurredAt)
+	}
+
+	return w.replay(ctx, activities)
+}
+
+// replay processes one record's activities, then counts the record and
+// saves the project's cursor.
+func (w *projectWalk) replay(ctx context.Context, activities []activity.Event) error {
+	err := w.owner.process(ctx, activities)
+	if err != nil {
+		return err
+	}
+
+	return w.owner.checkpoint(w.id, w.cursor, w.count)
 }

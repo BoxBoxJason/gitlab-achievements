@@ -117,20 +117,10 @@ func (r *runner) walkUnread(ctx context.Context) error {
 func (r *runner) walkProject(ctx context.Context, projectID int64) error {
 	r.visited[projectID] = true
 
-	phases := []struct {
-		walk func(context.Context, int64, time.Time) error
-		name string
-	}{
-		{name: "events", walk: r.walkProjectEvents},
-		{name: "pipelines", walk: r.walkProjectPipelines},
-		{name: "merge_requests", walk: r.walkProjectMergeRequests},
-		{name: "releases", walk: r.walkProjectReleases},
-	}
-
 	var skipped bool
 
 	for _, phase := range phases {
-		key := unreadKey{phase: phase.name, projectID: projectID}
+		key := unreadKey{phase: phase, projectID: projectID}
 		since := r.since
 
 		entry, owed := r.unread[key]
@@ -138,7 +128,7 @@ func (r *runner) walkProject(ctx context.Context, projectID int64) error {
 			since = entry.since
 		}
 
-		err := phase.walk(ctx, projectID, since)
+		err := r.walkPhase(ctx, key, since)
 		if err != nil {
 			err = r.handleProjectError(key, since, err)
 			if err != nil {
