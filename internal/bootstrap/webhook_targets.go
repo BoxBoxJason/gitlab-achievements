@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"go.uber.org/zap"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
+	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
 )
 
 // hookRef is the little of a GitLab hook the recovery scan needs: enough to
@@ -44,6 +46,69 @@ func hookTargetFor(write hookManager, scope db.HookScope, targetID int64) hookTa
 	}
 
 	return &projectHookTarget{write: write, projectID: targetID}
+}
+
+// hookTargets iterates what hooks of the given scope are registered on: every
+// top-level group, or every group-owned project in ascending ID order.
+// archived restricts them to archived or non-archived ones; nil lists both.
+// Iteration stops after the first error.
+func hookTargets(ctx context.Context, read hookTargetLister, write hookManager, scope db.HookScope, archived *bool) iter.Seq2[hookTarget, error] {
+	if scope == db.HookScopeGroup {
+		return groupTargets(ctx, read, write, archived)
+	}
+
+	return projectTargets(ctx, read, write, archived)
+}
+
+// groupTargets iterates the instance's top-level groups.
+func groupTargets(ctx context.Context, read hookTargetLister, write hookManager, archived *bool) iter.Seq2[hookTarget, error] {
+	opt := &gitlab.ListGroupsOptions{
+		ListOptions:  gitlab.ListOptions{Pagination: keysetPagination, PerPage: hookPageSize},
+		TopLevelOnly: new(true),
+		AllAvailable: new(true),
+		Archived:     archived,
+	}
+
+	return func(yield func(hookTarget, error) bool) {
+		for group, err := range read.ListGroups(opt, gitlab.WithContext(ctx)) {
+			if err != nil {
+				yield(nil, fmt.Errorf("failed to list top-level groups: %w", err))
+
+				return
+			}
+
+			if !yield(&groupHookTarget{write: write, groupID: group.ID}, nil) {
+				return
+			}
+		}
+	}
+}
+
+// projectTargets iterates the instance's group-owned projects.
+func projectTargets(ctx context.Context, read hookTargetLister, write hookManager, archived *bool) iter.Seq2[hookTarget, error] {
+	opt := &gitlab.ListProjectsOptions{
+		ListOptions: gitlab.ListOptions{Pagination: keysetPagination, PerPage: hookPageSize, OrderBy: "id", Sort: "asc"},
+		Archived:    archived,
+		Simple:      new(true),
+	}
+
+	return func(yield func(hookTarget, error) bool) {
+		for project, err := range read.ListProjects(opt, gitlab.WithContext(ctx)) {
+			if err != nil {
+				yield(nil, fmt.Errorf("failed to list projects: %w", err))
+
+				return
+			}
+
+			if !gitlabclient.ProjectOwnedByGroup(project) {
+				continue
+			}
+
+			if !yield(&projectHookTarget{write: write, projectID: project.ID}, nil) {
+				return
+			}
+		}
+	}
 }
 
 // groupHookTarget registers this app's hook on one top-level group, which

@@ -27,62 +27,14 @@ type hookSync struct {
 	report     WebhookReport
 }
 
-// run sweeps every target the chosen scope covers.
+// run registers a hook on every non-archived target of the chosen scope.
 func (s *hookSync) run(ctx context.Context, scope db.HookScope) error {
-	if scope == db.HookScopeGroup {
-		return s.syncGroups(ctx)
-	}
-
-	return s.syncProjects(ctx)
-}
-
-// syncGroups registers a hook on every non-archived top-level group.
-func (s *hookSync) syncGroups(ctx context.Context) error {
-	opt := &gitlab.ListGroupsOptions{
-		ListOptions:  gitlab.ListOptions{Pagination: keysetPagination, PerPage: hookPageSize},
-		TopLevelOnly: new(true),
-		AllAvailable: new(true),
-		Archived:     new(false),
-	}
-
-	for group, err := range s.read.ListGroups(opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list top-level groups: %w", err)
-		}
-
-		err = s.syncTarget(ctx, &groupHookTarget{write: s.write, groupID: group.ID})
+	for target, err := range hookTargets(ctx, s.read, s.write, scope, new(false)) {
 		if err != nil {
 			return err
 		}
-	}
 
-	return nil
-}
-
-// syncProjects registers a hook on every non-archived, group-owned
-// project.
-func (s *hookSync) syncProjects(ctx context.Context) error {
-	opt := &gitlab.ListProjectsOptions{
-		ListOptions: gitlab.ListOptions{
-			Pagination: keysetPagination,
-			PerPage:    hookPageSize,
-			OrderBy:    "id",
-			Sort:       "asc",
-		},
-		Archived: new(false),
-		Simple:   new(true),
-	}
-
-	for project, err := range s.read.ListProjects(opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list projects: %w", err)
-		}
-
-		if !gitlabclient.ProjectOwnedByGroup(project) {
-			continue
-		}
-
-		err = s.syncTarget(ctx, &projectHookTarget{write: s.write, projectID: project.ID})
+		err = s.syncTarget(ctx, target)
 		if err != nil {
 			return err
 		}

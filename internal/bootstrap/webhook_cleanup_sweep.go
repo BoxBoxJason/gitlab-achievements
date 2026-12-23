@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
-
 	"github.com/boxboxjason/gitlab-achievements/internal/config"
 	"github.com/boxboxjason/gitlab-achievements/internal/db"
 	"github.com/boxboxjason/gitlab-achievements/internal/gitlabclient"
@@ -22,14 +20,15 @@ func (c *hookCleanup) sweepInstance(ctx context.Context, configured config.HookS
 	c.report.SweptScopes = scopes
 
 	for _, scope := range scopes {
-		if scope == db.HookScopeGroup {
-			err = c.sweepGroups(ctx)
-		} else {
-			err = c.sweepProjects(ctx)
-		}
+		for target, listErr := range hookTargets(ctx, c.read, c.write, scope, nil) {
+			if listErr != nil {
+				return listErr
+			}
 
-		if err != nil {
-			return err
+			err = c.sweepTarget(ctx, target)
+			if err != nil {
+				return err
+			}
 		}
 	}
 
@@ -54,60 +53,6 @@ func (c *hookCleanup) cleanupScopes(ctx context.Context, configured config.HookS
 	}
 
 	return []db.HookScope{db.HookScopeProject}, nil
-}
-
-// sweepGroups looks for leftover hooks on every top-level group, the same
-// set syncGroups registers them on.
-func (c *hookCleanup) sweepGroups(ctx context.Context) error {
-	opt := &gitlab.ListGroupsOptions{
-		ListOptions:  gitlab.ListOptions{Pagination: keysetPagination, PerPage: hookPageSize},
-		TopLevelOnly: new(true),
-		AllAvailable: new(true),
-	}
-
-	for group, err := range c.read.ListGroups(opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list top-level groups: %w", err)
-		}
-
-		err = c.sweepTarget(ctx, &groupHookTarget{write: c.write, groupID: group.ID})
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// sweepProjects looks for leftover hooks on every project syncProjects
-// would have registered one on.
-func (c *hookCleanup) sweepProjects(ctx context.Context) error {
-	opt := &gitlab.ListProjectsOptions{
-		ListOptions: gitlab.ListOptions{
-			Pagination: keysetPagination,
-			PerPage:    hookPageSize,
-			OrderBy:    "id",
-			Sort:       "asc",
-		},
-		Simple: new(true),
-	}
-
-	for project, err := range c.read.ListProjects(opt, gitlab.WithContext(ctx)) {
-		if err != nil {
-			return fmt.Errorf("failed to list projects: %w", err)
-		}
-
-		if !gitlabclient.ProjectOwnedByGroup(project) {
-			continue
-		}
-
-		err = c.sweepTarget(ctx, &projectHookTarget{write: c.write, projectID: project.ID})
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 // sweepTarget removes every hook on one target that points at this app's
