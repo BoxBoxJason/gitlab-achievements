@@ -28,6 +28,8 @@ Seven criteria have no Events API equivalent at all (deployments, jobs, emoji, d
 
 **It goes slowly on purpose.** This is the heaviest read workload the app ever runs against an instance it does not own, and it has no deadline. Requests are capped at `BACKFILL_RATE`, 5 per second by default, on a client of its own so a readiness probe never queues behind the walk. The projects walked at once share that cap, so walking several adds no load beyond it: it lets the walk reach the cap when a request takes GitLab longer to answer than the cap leaves between two. 429 and 5xx responses are retried using GitLab's own `Retry-After`. A project the read token cannot see is skipped rather than fatal, and projects in personal namespaces are skipped to match [what the webhooks cover]({{< relref "/docs/webhooks#two-things-to-know-before-you-deploy" >}}).
 
+**It writes in batches.** Each project's activity is evaluated about 100 records at a time, in one database transaction per batch. A batch that fails is rolled back and its activities are evaluated one by one, so one bad record does not lose the others. The cursor only moves past what was committed.
+
 **You can bound it.** `BACKFILL_SINCE` caps how far back the walk reaches, as a date (`2024-01-01`) or a duration (`720h`). It is passed to GitLab as a server-side filter, so a narrower window means proportionally fewer requests rather than fetching everything and throwing most of it away. Unset walks the full history.
 
 ## The gap, and how it closes

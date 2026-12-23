@@ -115,16 +115,14 @@ func (e *Engine) Process(ctx context.Context, event *activity.Event) error {
 		return nil
 	}
 
-	// Producers date activity in different offsets.
-	local := *event
-	local.OccurredAt = event.OccurredAt.In(e.location)
+	local := e.localized(event)
 
 	var result outcome
 
 	err = e.conn.WithContext(ctx).Transaction(func(txn *gorm.DB) error {
 		var txnErr error
 
-		result, txnErr = processIn(txn, &local, criteria)
+		result, txnErr = processIn(txn, local, criteria)
 
 		return txnErr
 	})
@@ -138,15 +136,7 @@ func (e *Engine) Process(ctx context.Context, event *activity.Event) error {
 		return fmt.Errorf("failed to evaluate %s activity %q: %w", event.Kind, event.DedupKey, err)
 	}
 
-	if result.counted {
-		e.processed.Add(1)
-		metrics.EngineEvent("counted")
-	} else {
-		e.skip("duplicate")
-	}
-
-	e.awarded.Add(int64(result.awarded))
-	metrics.TiersAwarded(result.awarded)
+	e.tally(result)
 
 	return nil
 }

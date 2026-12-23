@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/boxboxjason/gitlab-achievements/internal/activity"
@@ -25,6 +26,9 @@ const (
 	// progressFlushRecords is how many records may be processed between two
 	// cursor writes.
 	progressFlushRecords = 200
+	// batchSize is how many records or activities a project's walk gathers
+	// before processing them together.
+	batchSize = 100
 	// processAttempts is how many times an activity is handed to the
 	// processor before its failure stops the walk.
 	processAttempts = 3
@@ -123,10 +127,24 @@ func Run(ctx context.Context, read eventsapi.Reader, conn *gorm.DB, processor ac
 	return &run.report, nil
 }
 
-// process hands normalized activity to the processor, retrying a failed
-// activity: concurrent walks can collide in the database on the same user,
-// and the processor discards what an attempt already counted.
+// process hands normalized activity to the processor, together when it can.
+// A batch that fails is processed again one activity at a time, retrying
+// each: concurrent walks can collide in the database on the same user, and
+// the processor discards what an attempt already counted.
 func (r *runner) process(ctx context.Context, activities []activity.Event) error {
+	if batches, ok := r.processor.(activity.BatchProcessor); ok && len(activities) > 0 {
+		err := batches.ProcessBatch(ctx, activities)
+		if err == nil {
+			return nil
+		}
+
+		if ctx.Err() != nil {
+			return fmt.Errorf("failed to process a batch of activities: %w", err)
+		}
+
+		zap.L().Warn("failed to process a batch, processing its activities one by one", zap.Error(err))
+	}
+
 	for i := range activities {
 		err := r.processWithRetry(ctx, &activities[i])
 		if err != nil {

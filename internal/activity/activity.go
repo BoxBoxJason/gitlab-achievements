@@ -124,6 +124,13 @@ type Processor interface {
 	Process(ctx context.Context, event *Event) error
 }
 
+// BatchProcessor is a Processor that can also process events together, in
+// order. On error it has processed none of them.
+type BatchProcessor interface {
+	Processor
+	ProcessBatch(ctx context.Context, events []Event) error
+}
+
 // ProcessorFunc adapts a function to Processor.
 type ProcessorFunc func(ctx context.Context, event *Event) error
 

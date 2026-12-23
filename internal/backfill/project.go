@@ -2,6 +2,7 @@ package backfill
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -18,10 +19,16 @@ import (
 type projectWalk struct {
 	owner   *runner
 	history *eventsapi.Walk
-	// count counts one record of the phase being walked.
-	count  func(*Report)
+	// counter returns the count of the phase being walked.
+	counter func(*Report) *int
+	// cursor is where the walk stands once the buffered records are
+	// processed.
 	cursor projectCursor
-	id     int64
+	// buffered holds the activities of the records gathered since the last
+	// flush.
+	buffered []activity.Event
+	records  int
+	id       int64
 }
 
 // newProjectWalk prepares the walk of project from cursor.
@@ -44,19 +51,19 @@ func (r *runner) newProjectWalk(project *gitlab.Project, cursor projectCursor) *
 
 // projectPhase is one of the pulls a project's history is read in.
 type projectPhase struct {
-	walk  func(ctx context.Context) error
-	count func(*Report)
-	name  phase
+	walk    func(ctx context.Context) error
+	counter func(*Report) *int
+	name    phase
 }
 
 // phases lists the pulls in the order they run. New phases go at the end,
 // to keep saved cursors valid.
 func (w *projectWalk) phases() []projectPhase {
 	return []projectPhase{
-		{name: phaseEvents, walk: w.history.Events, count: func(r *Report) { r.Events++ }},
-		{name: phasePipelines, walk: w.walkPipelines, count: func(r *Report) { r.Pipelines++ }},
-		{name: phaseMergeRequests, walk: w.history.MergeRequests, count: func(r *Report) { r.MergeRequests++ }},
-		{name: phaseReleases, walk: w.history.Releases, count: func(r *Report) { r.Releases++ }},
+		{name: phaseEvents, walk: w.history.Events, counter: func(r *Report) *int { return &r.Events }},
+		{name: phasePipelines, walk: w.walkPipelines, counter: func(r *Report) *int { return &r.Pipelines }},
+		{name: phaseMergeRequests, walk: w.history.MergeRequests, counter: func(r *Report) *int { return &r.MergeRequests }},
+		{name: phaseReleases, walk: w.history.Releases, counter: func(r *Report) *int { return &r.Releases }},
 	}
 }
 
@@ -71,15 +78,22 @@ func (w *projectWalk) run(ctx context.Context) error {
 		if current.name != w.cursor.Phase {
 			w.cursor = projectCursor{Phase: current.name}
 
-			err := w.owner.checkpoint(w.id, w.cursor, nil)
+			err := w.owner.checkpoint(w.id, w.cursor, 0, nil)
 			if err != nil {
 				return err
 			}
 		}
 
-		w.count = current.count
+		w.counter = current.counter
 
 		err := current.walk(ctx)
+
+		// What was read before a failure is kept.
+		flushErr := w.flush(ctx)
+		if flushErr != nil {
+			return errors.Join(err, flushErr)
+		}
+
 		if err != nil {
 			return w.handleError(string(current.name), err)
 		}
@@ -114,13 +128,33 @@ func (w *projectWalk) handle(ctx context.Context, occurredAt time.Time, activiti
 	return w.replay(ctx, activities)
 }
 
-// replay processes one record's activities, then counts the record and
-// saves the project's cursor.
+// replay buffers one record's activities, processing the buffer once it is
+// full.
 func (w *projectWalk) replay(ctx context.Context, activities []activity.Event) error {
+	w.buffered = append(w.buffered, activities...)
+	w.records++
+
+	if max(w.records, len(w.buffered)) < batchSize {
+		return nil
+	}
+
+	return w.flush(ctx)
+}
+
+// flush empties the buffer, processing its activities, then counts its
+// records and saves the project's cursor.
+func (w *projectWalk) flush(ctx context.Context) error {
+	activities, records := w.buffered, w.records
+	w.buffered, w.records = nil, 0
+
+	if records == 0 {
+		return nil
+	}
+
 	err := w.owner.process(ctx, activities)
 	if err != nil {
 		return err
 	}
 
-	return w.owner.checkpoint(w.id, w.cursor, w.count)
+	return w.owner.checkpoint(w.id, w.cursor, records, w.counter)
 }

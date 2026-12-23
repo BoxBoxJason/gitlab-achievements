@@ -101,7 +101,7 @@ func TestRun_PersistsEveryProjectStillInFlight(t *testing.T) {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
-	if err := run.checkpoint(2, projectCursor{Phase: phasePipelines, LastPipelineID: 7}, nil); err != nil {
+	if err := run.checkpoint(2, projectCursor{Phase: phasePipelines, LastPipelineID: 7}, 0, nil); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 

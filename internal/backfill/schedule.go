@@ -138,22 +138,22 @@ func (r *runner) list(project *gitlab.Project) (projectCursor, bool) {
 	return cursor, true
 }
 
-// checkpoint records a project's cursor and the activity a walk counted
-// since its last checkpoint, persisting the progress once enough records
+// checkpoint records a project's cursor and adds the records processed since
+// its last checkpoint to counter, persisting the progress once enough records
 // have gone by.
-func (r *runner) checkpoint(projectID int64, cursor projectCursor, counted func(*Report)) error {
+func (r *runner) checkpoint(projectID int64, cursor projectCursor, records int, counter func(*Report) *int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	r.progress.InFlight[projectID] = cursor
 
-	if counted == nil {
+	if records == 0 {
 		return nil
 	}
 
-	counted(&r.report)
+	*counter(&r.report) += records
 
-	r.sinceFlush++
+	r.sinceFlush += records
 	if r.sinceFlush < progressFlushRecords {
 		return nil
 	}
