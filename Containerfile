@@ -28,7 +28,7 @@ ARG VERSION=
 RUN apk add --no-cache make git && \
   make build version="${VERSION}"
 
-FROM docker.io/library/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS security_provider
+FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS security_provider
 
 # The final image has no package manager, so everything the binary needs from
 # a distribution is assembled here: an unprivileged account to run as, and the
