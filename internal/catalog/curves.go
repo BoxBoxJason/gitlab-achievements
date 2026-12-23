@@ -1,14 +1,13 @@
 package catalog
 
 // Curve maps a zero-based tier index to the counter value that tier
-// requires. The standard curves are built from powers of 2, 5 and 10.
+// requires. The standard curves are built from powers of 2 and 5.
 type Curve func(tier int64) int64
 
 // The factors the curves are built from.
 const (
 	twofold  = 2
 	fivefold = 5
-	tenfold  = 10
 	// nudge is the extra factor the infernal curve applies to its second
 	// tier.
 	nudge = 3
@@ -19,11 +18,6 @@ const (
 	// one.
 	mediumHeadStart = 2
 )
-
-// StandardEasyCurve is 10^t: 1, 10, 100, 1000, ...
-func StandardEasyCurve(tier int64) int64 {
-	return pow(tenfold, tier)
-}
 
 // StandardMediumCurve is 2^((t+2)/2) * 5^((t+1)/2): 2, 10, 20, 100, 200,
 // ...

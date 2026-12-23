@@ -3,7 +3,6 @@ package gitlabclient
 import (
 	"context"
 	"fmt"
-	"iter"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
@@ -37,13 +36,6 @@ func (c *WriteClient) CurrentUser(options ...gitlab.RequestOptionFunc) (*gitlab.
 	}
 
 	return u, nil
-}
-
-// ListUsers iterates every user matching opt.
-func (c *ReadClient) ListUsers(opt *gitlab.ListUsersOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.User, error] {
-	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.User, *gitlab.Response, error) {
-		return c.raw.Users.ListUsers(opt, withExtra(options, reqOpts...)...)
-	})
 }
 
 // IsBot reports whether GitLab flags the account as a bot.

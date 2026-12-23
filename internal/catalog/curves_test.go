@@ -16,11 +16,6 @@ func TestStandardCurves(t *testing.T) {
 		want  []int64
 	}{
 		{
-			name:  "easy",
-			curve: catalog.StandardEasyCurve,
-			want:  []int64{1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000, 10_000_000_000},
-		},
-		{
 			name:  "medium",
 			curve: catalog.StandardMediumCurve,
 			want:  []int64{2, 10, 20, 100, 200, 1_000, 2_000, 10_000, 20_000, 100_000, 200_000},
@@ -54,7 +49,6 @@ func TestStandardCurves_AreMonotonic(t *testing.T) {
 	t.Parallel()
 
 	curves := map[string]catalog.Curve{
-		"easy":     catalog.StandardEasyCurve,
 		"medium":   catalog.StandardMediumCurve,
 		"hard":     catalog.StandardHardCurve,
 		"infernal": catalog.StandardInfernalCurve,

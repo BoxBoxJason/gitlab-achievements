@@ -10,16 +10,6 @@ import (
 // maxPerPage is the largest page size GitLab serves.
 const maxPerPage = 100
 
-// GetCommit retrieves a single commit by SHA.
-func (c *ReadClient) GetCommit(pid any, sha string, opt *gitlab.GetCommitOptions, options ...gitlab.RequestOptionFunc) (*gitlab.Commit, error) {
-	commit, _, err := c.raw.Commits.GetCommit(pid, sha, opt, options...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get commit: %w", err)
-	}
-
-	return commit, nil
-}
-
 // ListCommits iterates every commit matching opt.
 func (c *ReadClient) ListCommits(pid any, opt *gitlab.ListCommitsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.Commit, error] {
 	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.Commit, *gitlab.Response, error) {

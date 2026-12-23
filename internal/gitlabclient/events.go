@@ -6,14 +6,6 @@ import (
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
-// ListUserContributionEvents iterates a user's contribution events matching
-// opt.
-func (c *ReadClient) ListUserContributionEvents(uid any, opt *gitlab.ListContributionEventsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ContributionEvent, error] {
-	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.ContributionEvent, *gitlab.Response, error) {
-		return c.raw.Users.ListUserContributionEvents(uid, opt, withExtra(options, reqOpts...)...)
-	})
-}
-
 // ListProjectVisibleEvents iterates a project's visible events matching opt.
 func (c *ReadClient) ListProjectVisibleEvents(pid any, opt *gitlab.ListProjectVisibleEventsOptions, options ...gitlab.RequestOptionFunc) iter.Seq2[*gitlab.ProjectEvent, error] {
 	return iteratePages(func(reqOpts ...gitlab.RequestOptionFunc) ([]*gitlab.ProjectEvent, *gitlab.Response, error) {
