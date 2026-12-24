@@ -27,7 +27,7 @@ golangci_lint_version := v2.16.0
 # renovate: datasource=go depName=golang.org/x/vuln
 govulncheck_version := v1.11.0
 # renovate: datasource=go depName=github.com/norwoodj/helm-docs
-helm_docs_version := v1.16.0
+helm_docs_version := v1.16.1
 
 # Default target
 .DEFAULT_GOAL := build
